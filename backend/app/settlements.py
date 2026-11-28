@@ -105,6 +105,37 @@ def outstanding_debt(db, user) -> Decimal:
     return max(commission_debt_generated(db, user) - money(applied or 0), Decimal("0.00"))
 
 
+def count_cash_service_with_debt(db, user, profile, *, debt_from_service, request_id, closed_at) -> None:
+    """Aplica los umbrales al devengar la deuda, dentro de la transacción de cierre."""
+    from app.models import OperationalSettings, TechnicianStatusAudit
+    from app.technician_activation import is_operationally_enabled
+
+    counter = (profile.servicios_efectivo_sin_liquidar or 0) + 1
+    profile.servicios_efectivo_sin_liquidar = counter
+    if profile.restriccion_financiera:
+        return
+
+    settings = db.get(OperationalSettings, 1)
+    debt_limit = settings.limite_deuda if settings else None
+    service_limit = settings.limite_sin_liquidar if settings else 5
+    debt = outstanding_debt(db, user) + debt_from_service
+    if counter < service_limit and (debt_limit is None or debt < debt_limit):
+        return
+
+    was_enabled = is_operationally_enabled(user, profile)
+    profile.restriccion_financiera = True
+    db.add(TechnicianStatusAudit(
+        usuario_id=user.id,
+        estado_anterior=profile.estado_verificacion,
+        estado_nuevo=profile.estado_verificacion,
+        habilitado_anterior=was_enabled,
+        habilitado_nuevo=False,
+        causa=f"Restricción al cerrar la solicitud {request_id}. Deuda L {debt:.2f}. Servicios sin liquidar: {counter}.",
+        proceso_responsable="CIERRE_COMISION_EFECTIVO",
+        creado_en=closed_at,
+    ))
+
+
 def apply_regularization_if_settled(
     db,
     user,

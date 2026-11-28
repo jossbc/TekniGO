@@ -64,7 +64,10 @@ from app.payment_reconciliation_service import (
 )
 from app.service_reception import confirm_service_reception_by_client
 from app.technician_direct_requests import respond_to_direct_request
-from app.wallet import register_cash_collection, service_receipt, wallet_overview
+from app.wallet import (
+    admin_wallet, find_wallet_technicians, my_wallet, recent_admin_cash_collections,
+    register_cash_collection, service_receipt, wallet_overview,
+)
 
 
 class ControllableRefundGateway(DummyLocalGatewayAdapter):
@@ -297,6 +300,32 @@ class DigitalPaymentsHu38Tests(unittest.TestCase):
         w_closed = wallet_overview(self.db, tec)
         self.assertEqual(w_closed["saldo_disponible"], "900.00")
         self.assertEqual(w_closed["saldo_retenido_servicios"], "0.00")
+        movement = w_closed["movimientos"][0]
+        self.assertEqual((movement["servicio"], movement["debito"], movement["credito"], movement["saldo"]),
+                         (req.id, "0.00", "900.00", w_closed["saldo_disponible"]))
+        repeated = confirm_service_reception_by_client(req.id, {"uid": cli.firebase_uid}, self.db)
+        self.assertTrue(repeated["reintento_idempotente"])
+        self.assertEqual(wallet_overview(self.db, tec), w_closed)
+
+        admin, other_tech, _ = self._seed_direct_request(suffix="wallet-permissions")
+        other_claims = {"uid": other_tech.firebase_uid}
+        self.assertEqual(my_wallet(Response(), other_claims, self.db)["saldo_disponible"], "0.00")
+        with self.assertRaises(HTTPException) as forbidden:
+            admin_wallet(tec.firebase_uid, Response(), other_claims, self.db)
+        self.assertEqual(forbidden.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as search_forbidden:
+            find_wallet_technicians(Response(), tec.nombre_completo, other_claims, self.db)
+        self.assertEqual(search_forbidden.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as foreign_receipt:
+            service_receipt(req.id, Response(), other_claims, self.db)
+        self.assertEqual(foreign_receipt.exception.status_code, 404)
+        self.db.add(UserRole(usuario_id=admin.id, rol="ADMIN"))
+        self.db.commit()
+        admin_claims = {"uid": admin.firebase_uid}
+        self.assertEqual(find_wallet_technicians(Response(), tec.nombre_completo, admin_claims, self.db),
+                         [{"uid": tec.firebase_uid, "nombre": tec.nombre_completo}])
+        self.assertEqual(admin_wallet(tec.firebase_uid, Response(), admin_claims, self.db)["saldo_disponible"],
+                         "900.00")
 
         summary = svc.get_service_digital_payments_summary("DIRECTA", req.id, viewer=cli)
         self.assertEqual(summary["cobro_base"]["estado"], "CONFIRMADO")
@@ -431,12 +460,19 @@ class DigitalPaymentsHu38Tests(unittest.TestCase):
         self.assertEqual(cash_res["efectivo"], "200.00")
         self.assertEqual(cash_res["digital"], "500.00")
         self.assertEqual(cash_res["comision"], "70.00")  # 10% de 700.00
+        self.assertEqual(cash_res["efectivo_ajuste"], "200.00")
 
         # Cada componente figura exactamente una vez y billetera refleja 500 - 70 = 430 disponible + 200 efectivo
         wallet = wallet_overview(self.db, tec)
         self.assertEqual(wallet["saldo_disponible"], "430.00")
         self.assertEqual(wallet["efectivo_recibido"], "200.00")
         self.assertEqual(wallet["comisiones_pendientes"], "0.00")
+        cash_movement = next(row for row in wallet["movimientos"] if row["concepto"].startswith("Efectivo recibido"))
+        self.assertEqual((cash_movement["credito"], cash_movement["saldo"]), ("0.00", "430.00"))
+        self.db.add(UserRole(usuario_id=cli.id, rol="ADMIN"))
+        self.db.commit()
+        admin_history = recent_admin_cash_collections(Response(), {"uid": cli.firebase_uid}, self.db)["cobros"]
+        self.assertEqual(admin_history[0]["efectivo_ajuste"], "200.00")
 
         receipt = service_receipt(req.id, Response(), claims={"uid": cli.firebase_uid}, db=self.db)
         self.assertEqual(receipt["monto_total"], "700.00")

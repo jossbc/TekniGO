@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from app.database import Base
@@ -17,10 +17,14 @@ from app.models import (
     DirectRequest,
     IdentityDocument,
     IdentityVerificationRequest,
+    OperationalSettings,
     TechnicianProfile,
+    TechnicianStatusAudit,
     User,
     UserRole,
 )
+from app.open_requests import require_eligible_technician_for_bidding
+from app.service_reception import confirm_service_reception_by_client
 from app.settlements_router import (
     SettlementDecisionSchema,
     decide_settlement,
@@ -33,6 +37,8 @@ from app.technician_activation import (
     evaluate_technician_requirements,
     require_operational_technician,
 )
+from app.technician_direct_requests import respond_to_direct_request
+from app.wallet import register_cash_collection, wallet_overview
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
 JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
@@ -121,34 +127,96 @@ class SettlementUnblockIntegrationTests(unittest.TestCase):
                 )
             )
 
-    def _add_closed_cash_service(self, *, commission_debt: float) -> None:
-        self.db.add(
-            DirectRequest(
-                id=str(uuid.uuid4()),
-                cliente_id=self.client_user.firebase_uid,
-                tecnico_id=self.tech_user.firebase_uid,
-                servicio_id=str(uuid.uuid4()),
-                municipio="Tegucigalpa",
-                sector="Palmira",
-                direccion_exacta="Calle 1",
-                fecha_hora=datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc),
-                descripcion="Reparación de tubería",
-                cantidad=Decimal("1.00"),
-                tarifa_aplicada=Decimal("1505.00"),
-                unidad_cobro="servicio",
-                monto_base=Decimal("1505.00"),
-                monto_total=Decimal("1505.00"),
-                metodo_pago="efectivo",
-                estado="COMPLETADA",
-                seguimiento_recepcion={
-                    "completada": True,
-                    "efecto_financiero": {
-                        "tipo_efecto": "DEUDA_COMISION_EFECTIVO_REGISTRADA",
-                        "deuda_comision_efectivo": commission_debt,
-                    },
+    def _add_cash_service(self, *, state: str, monto: Decimal, commission_debt: float | None = None) -> DirectRequest:
+        record = DirectRequest(
+            id=str(uuid.uuid4()),
+            cliente_id=self.client_user.firebase_uid,
+            tecnico_id=self.tech_user.firebase_uid,
+            servicio_id=str(uuid.uuid4()),
+            municipio="Tegucigalpa",
+            sector="Palmira",
+            direccion_exacta="Calle 1",
+            fecha_hora=datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc),
+            descripcion="Reparación de tubería",
+            cantidad=Decimal("1.00"),
+            tarifa_aplicada=monto,
+            unidad_cobro="servicio",
+            monto_base=monto,
+            monto_total=monto,
+            metodo_pago="efectivo",
+            estado=state,
+            seguimiento_recepcion={
+                "completada": True,
+                "efecto_financiero": {
+                    "tipo_efecto": "DEUDA_COMISION_EFECTIVO_REGISTRADA",
+                    "deuda_comision_efectivo": commission_debt,
                 },
-            )
+            } if commission_debt is not None else None,
         )
+        self.db.add(record)
+        return record
+
+    def _add_closed_cash_service(self, *, commission_debt: float) -> None:
+        self._add_cash_service(state="COMPLETADA", monto=Decimal("1505.00"), commission_debt=commission_debt)
+
+    def test_fifth_cash_service_restricts_and_full_approval_restores_both_flows(self):
+        self.db.execute(delete(DirectRequest))
+        self.profile.restriccion_financiera = False
+        self.profile.servicios_efectivo_sin_liquidar = 0
+        self.db.add(OperationalSettings(id=1, comision_porcentaje=Decimal("10"), limite_deuda=Decimal("500.00")))
+        jobs = [self._add_cash_service(state="EN PROCESO", monto=Decimal("100.00")) for _ in range(5)]
+        pending = self._add_cash_service(state="PENDIENTE", monto=Decimal("100.00"))
+        for job in jobs:
+            job.pendiente_recepcion = True
+            job.finalizacion_reportada_en = datetime.now(timezone.utc)
+        self.db.commit()
+
+        client_claims = {"uid": self.client_user.firebase_uid}
+        for count, job in enumerate(jobs, start=1):
+            confirm_service_reception_by_client(job.id, client_claims, self.db)
+            summary = wallet_overview(self.db, self.tech_user)
+            self.assertEqual(summary["servicios_efectivo_sin_liquidar"], count)
+            self.assertEqual(summary["restriccion_financiera"], count == 5)
+        first_cash = register_cash_collection(self.db, self.tech_user.firebase_uid, jobs[-1].id)
+        repeat_cash = register_cash_collection(self.db, self.tech_user.firebase_uid, jobs[-1].id)
+        self.assertFalse(first_cash["reintento_idempotente"])
+        self.assertTrue(repeat_cash["reintento_idempotente"])
+        confirm_service_reception_by_client(jobs[-1].id, client_claims, self.db)
+        summary = wallet_overview(self.db, self.tech_user)
+        self.assertEqual(summary["comisiones_pendientes"], "50.00")
+        self.assertEqual(summary["servicios_efectivo_sin_liquidar"], 5)
+        restrictions = self.db.scalars(select(TechnicianStatusAudit).where(
+            TechnicianStatusAudit.proceso_responsable == "CIERRE_COMISION_EFECTIVO",
+        )).all()
+        self.assertEqual(len(restrictions), 1)
+        self.assertIn(jobs[-1].id, restrictions[0].causa)
+        for try_to_operate in (
+            lambda: respond_to_direct_request(pending.id, "ACEPTADA", self.tech_claims, self.db),
+            lambda: require_eligible_technician_for_bidding(self.tech_user, self.db),
+        ):
+            with self.assertRaises(HTTPException) as blocked:
+                try_to_operate()
+            self.assertEqual(blocked.exception.status_code, 403)
+
+        submitted = submit_settlement(
+            importe="50.00", referencia="EFECTIVO-CINCO", comprobante=UploadedPart(PNG, "image/png"),
+            claims=self.tech_claims, db=self.db, storage=self.storage,
+        )
+        decision = SettlementDecisionSchema(decision="APROBAR", importe_verificado="50.00")
+        decide_settlement(uuid.UUID(submitted["id"]), decision, self.admin_claims, self.db)
+        with self.assertRaises(HTTPException) as duplicate:
+            decide_settlement(uuid.UUID(submitted["id"]), decision, self.admin_claims, self.db)
+        self.assertEqual(duplicate.exception.status_code, 409)
+        regularized = wallet_overview(self.db, self.tech_user)
+        self.assertEqual(regularized["saldo_disponible"], "0.00")
+        self.assertEqual(regularized["comisiones_pendientes"], "0.00")
+        self.assertEqual(regularized["servicios_efectivo_sin_liquidar"], 0)
+        self.assertFalse(regularized["restriccion_financiera"])
+        settlements = [row for row in regularized["movimientos"] if row["concepto"] == "Liquidación de comisiones"]
+        self.assertEqual([(row["deuda_liquidada"], row["deuda_resultante"]) for row in settlements],
+                         [("50.00", "0.00")])
+        require_eligible_technician_for_bidding(self.tech_user, self.db)
+        respond_to_direct_request(pending.id, "ACEPTADA", self.tech_claims, self.db)
 
     def test_full_regularization_with_real_debt_unblocks_operational_eligibility(self):
         # 1. Antes de enviar: bloqueado operativamente por restriccion_financiera
