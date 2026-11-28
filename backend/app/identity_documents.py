@@ -48,11 +48,8 @@ def _serialize_doc(doc: IdentityDocument) -> dict:
         "tipo": doc.tipo,
         "estado": doc.estado,
         "observaciones": doc.observaciones,
-        "baja_logica": bool(getattr(doc, "baja_logica", False)),
-        "acceso_operativo_revocado": bool(getattr(doc, "acceso_operativo_revocado", False)),
         "creado_en": doc.creado_en.isoformat() if doc.creado_en else None,
     }
-
 
 def _parse_multipart_parts(content_type_header: str, body: bytes) -> dict[str, UploadedPart]:
     if not content_type_header.lower().startswith("multipart/form-data"):
