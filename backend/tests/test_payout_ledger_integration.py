@@ -40,6 +40,7 @@ from app.settlements_router import (
     submit_settlement,
 )
 from app.storage import PrivateDocumentStorage
+from app.wallet import wallet_overview
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
 
@@ -160,6 +161,9 @@ class PayoutLedgerIntegrationTests(unittest.TestCase):
         self.assertEqual(created["saldos"]["saldo_contable"], "540.75")
         self.assertEqual(created["saldos"]["saldo_reservado"], "240.25")
         self.assertEqual(created["saldos"]["saldo_libre"], "300.50")
+        reserved = wallet_overview(self.db, self.tech)
+        self.assertEqual((reserved["saldo_disponible"], reserved["saldo_reservado"]), ("300.50", "240.25"))
+        self.assertEqual(reserved["movimientos"][0]["debito"], "240.25")
 
         # Al confirmar: se registra DEBITO_DESEMBOLSO único, contable baja a 300.50 y reserva pasa a 0.00
         confirmed = decide_payout(
@@ -173,6 +177,9 @@ class PayoutLedgerIntegrationTests(unittest.TestCase):
         self.assertEqual(confirmed["saldos"]["saldo_contable"], "300.50")
         self.assertEqual(confirmed["saldos"]["saldo_reservado"], "0.00")
         self.assertEqual(confirmed["saldos"]["saldo_libre"], "300.50")
+        paid = wallet_overview(self.db, self.tech)
+        self.assertEqual((paid["saldo_disponible"], paid["saldo_reservado"]), ("300.50", "0.00"))
+        self.assertEqual(sum(Decimal(row["debito"]) for row in paid["movimientos"]), Decimal("240.25"))
 
         # Consulta de auditoría + libro devuelve exactamente 2 movimientos (RESERVA + DEBITO)
         audit = list_payout_audit(oid, self.admin_claims, self.db)

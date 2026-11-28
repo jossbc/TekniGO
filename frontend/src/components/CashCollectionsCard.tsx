@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { User } from 'firebase/auth'
 import { api, errorMessage } from '../lib/api'
 import { formatLempiras } from '../lib/settlements'
@@ -16,6 +16,8 @@ type Collection = {
 }
 
 type Wallet = {
+  titular?: string
+  saldo_retenido_servicios: string
   saldo_disponible: string
   saldo_reservado: string
   efectivo_recibido: string
@@ -34,8 +36,11 @@ type Wallet = {
     saldo: string | null
     deuda_generada: string
     deuda_liquidada: string
+    deuda_resultante: string | null
   }[]
 }
+
+type Technician = { uid: string; nombre: string }
 
 const ownerPath = '/users/me/cash-collections'
 const walletPath = '/users/me/wallet'
@@ -50,6 +55,9 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
   const [error, setError] = useState('')
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const [filter, setFilter] = useState('TODOS')
+  const [walletOwner, setWalletOwner] = useState('')
+  const [search, setSearch] = useState('')
+  const [technicians, setTechnicians] = useState<Technician[] | null>(null)
 
   useEffect(() => {
     let active = true
@@ -79,23 +87,62 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
     finally { setBusy(false) }
   }
 
-  async function inspectWallet(uid: string) {
+  async function loadWallet(uid = '') {
+    if (busy) return
+    setBusy(true)
     setError('')
     try {
-      setWallet(await api<Wallet>(`/admin/technicians/${encodeURIComponent(uid)}/wallet`, user))
-      setFilter('TODOS')
+      const endpoint = uid ? `/admin/technicians/${encodeURIComponent(uid)}/wallet` : walletPath
+      setWallet(await api<Wallet>(endpoint, user))
+      if (uid !== walletOwner) setFilter('TODOS')
+      setWalletOwner(uid)
     } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+
+  async function findTechnicians(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || search.trim().length < 2) return
+    setBusy(true)
+    setError('')
+    setTechnicians(null)
+    try {
+      const query = new URLSearchParams({ q: search.trim() })
+      setTechnicians(await api<Technician[]>(`/admin/wallet/technicians?${query}`, user))
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
   }
 
   return <section className="account-card">
+    {admin && <>
+      <h2>Consultar billetera de un técnico</h2>
+      <form onSubmit={findTechnicians}>
+        <label className="field">Nombre del técnico
+          <input value={search} minLength={2} maxLength={150} required
+            onChange={event => setSearch(event.target.value)} />
+        </label>
+        <Button type="submit" className="button-outline" disabled={busy}>Buscar</Button>
+      </form>
+      {technicians?.length === 0 && <p role="status">No se encontraron técnicos con ese nombre.</p>}
+      {!!technicians?.length && <ul aria-label="Técnicos encontrados">
+        {technicians.map(technician => <li key={technician.uid}>
+          <Button type="button" className="button-outline" disabled={busy}
+            onClick={() => void loadWallet(technician.uid)}>{technician.nombre}</Button>
+        </li>)}
+      </ul>}
+    </>}
     {wallet && <>
-      <h2>Billetera</h2>
+      <h2>{wallet.titular ? `Billetera de ${wallet.titular}` : 'Billetera'}</h2>
       <dl>
+        <div><dt>Cobros digitales retenidos</dt><dd>{formatLempiras(wallet.saldo_retenido_servicios)}</dd></div>
         <div><dt>Saldo disponible</dt><dd>{formatLempiras(wallet.saldo_disponible)}</dd></div>
         <div><dt>Reservado para retiros</dt><dd>{formatLempiras(wallet.saldo_reservado)}</dd></div>
         <div><dt>Efectivo recibido</dt><dd>{formatLempiras(wallet.efectivo_recibido)}</dd></div>
         <div><dt>Comisiones pendientes</dt><dd>{formatLempiras(wallet.comisiones_pendientes)}</dd></div>
       </dl>
+      <p>Los cobros digitales retenidos se liberan cuando el servicio se completa.</p>
+      <Button type="button" className="button-outline" disabled={busy}
+        onClick={() => void loadWallet(walletOwner)}>Actualizar billetera</Button>
       <p>{wallet.restriccion_financiera ? 'Restringido por saldo' : 'Sin restricción por saldo'}</p>
       <p>Servicios en efectivo sin liquidar {wallet.servicios_efectivo_sin_liquidar} de {wallet.limite_sin_liquidar}
         {wallet.limite_deuda && <> · Límite de deuda {formatLempiras(wallet.limite_deuda)}</>}
@@ -117,9 +164,10 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
             <strong>{row.concepto}</strong> · {localDate.format(new Date(row.fecha))}
             {row.servicio && <> · Servicio {row.servicio.slice(0, 8)}</>}
             <div>Débito {formatLempiras(row.debito)} · Crédito {formatLempiras(row.credito)}
-              {row.saldo !== null && <> · Saldo {formatLempiras(row.saldo)}</>}
+              {row.saldo !== null && <> · Saldo disponible {formatLempiras(row.saldo)}</>}
               {Number(row.deuda_generada) > 0 && <> · Deuda generada {formatLempiras(row.deuda_generada)}</>}
               {Number(row.deuda_liquidada) > 0 && <> · Deuda liquidada {formatLempiras(row.deuda_liquidada)}</>}
+              {row.deuda_resultante != null && <> · Deuda restante {formatLempiras(row.deuda_resultante)}</>}
             </div>
           </li>
         ))}
@@ -140,7 +188,7 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
           <>
             <p>Registrado el {localDate.format(new Date(collection.registrado_en))}</p>
             {admin && collection.tecnico_uid && (
-              <Button type="button" className="button-outline" onClick={() => void inspectWallet(collection.tecnico_uid!)}>
+              <Button type="button" className="button-outline" disabled={busy} onClick={() => void loadWallet(collection.tecnico_uid!)}>
                 Consultar billetera del técnico
               </Button>
             )}
