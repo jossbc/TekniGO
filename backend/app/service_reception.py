@@ -16,7 +16,7 @@ from app.financial_settlement import (
     configured_commission_rate,
     record_ledger_entry_once,
 )
-from app.models import DirectRequest, OpenRequest, OperationalSettings, TechnicianProfile, User
+from app.models import DirectRequest, OpenRequest, TechnicianProfile, User
 from app.notifications_events import (
     notify_incident_opened,
     notify_incident_resolved,
@@ -26,7 +26,7 @@ from app.notifications_events import (
 from app.request_states import transition_request
 from app.security import get_current_user
 from app.payouts import available_balance
-from app.settlements import outstanding_debt
+from app.settlements import count_cash_service_with_debt
 
 router = APIRouter(tags=["Confirmación de Recepción (HU-35)"])
 
@@ -1089,15 +1089,10 @@ def emit_and_process_idempotent_completion_event(
     pending_cash_debt = deuda_comision_efectivo - compensated
     profile = db.get(TechnicianProfile, technician.id, populate_existing=True) if technician else None
     if profile is not None and pending_cash_debt > 0:
-        profile.servicios_efectivo_sin_liquidar = (profile.servicios_efectivo_sin_liquidar or 0) + 1
-        settings = db.get(OperationalSettings, 1)
-        debt_limit = settings.limite_deuda if settings else None
-        service_limit = settings.limite_sin_liquidar if settings else 5
-        debt_after_close = outstanding_debt(db, technician) + pending_cash_debt
-        if profile.servicios_efectivo_sin_liquidar >= service_limit or (
-            debt_limit is not None and debt_after_close >= debt_limit
-        ):
-            profile.restriccion_financiera = True
+        count_cash_service_with_debt(
+            db, technician, profile, debt_from_service=pending_cash_debt,
+            request_id=solicitud_id, closed_at=eval_closed_at,
+        )
 
     event_id = str(uuid.uuid5(uuid.NAMESPACE_OID, f"teknigo-cierre-{solicitud_id}"))
     idempotency_key = f"CIERRE-SERVICIO-{solicitud_id}"
