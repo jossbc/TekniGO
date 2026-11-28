@@ -44,11 +44,11 @@ def _cash_key(modalidad: str, request_id: str) -> str:
     return f"COBRO-EFECTIVO:{modalidad}:{request_id}"
 
 
-def _cash_view(record, modalidad: str, split: dict, movement: FinancialLedgerEntry | None) -> dict:
+def _cash_view(request_id: str, modalidad: str, split: dict, movement: FinancialLedgerEntry | None) -> dict:
     cash_total = to_money(split["cobrado_efectivo"])
     cash_adjustment = min(cash_total, max(to_money(split["monto_ajuste"]), Decimal("0.00")))
     return {
-        "solicitud_id": str(record.id),
+        "solicitud_id": request_id,
         "modalidad": modalidad,
         "efectivo": split["cobrado_efectivo"],
         "digital": split["cobrado_digital"],
@@ -85,7 +85,7 @@ def register_cash_collection(db: Session, uid: str, request_id: str) -> dict:
         referencia_pasarela=None,
         detalle={**split, "tecnico_id": uid, "custodiado_por_plataforma": False},
     )
-    result = _cash_view(record, modalidad, split, movement)
+    result = _cash_view(str(record.id), modalidad, split, movement)
     db.commit()
     return {**result, "reintento_idempotente": repeated}
 
@@ -107,7 +107,7 @@ def cash_history(db: Session, user: User) -> list[dict]:
         select(FinancialLedgerEntry).where(FinancialLedgerEntry.clave_idempotencia.in_(keys))
     )} if keys else {}
     return sorted(
-        [_cash_view(record, mode, split, movements.get(_cash_key(mode, str(record.id))))
+        [_cash_view(str(record.id), mode, split, movements.get(_cash_key(mode, str(record.id))))
          for mode, record, split in services],
         key=lambda item: item["registrado_en"] or "",
         reverse=True,
@@ -142,11 +142,8 @@ def recent_admin_cash_collections(response: Response, claims=Depends(get_current
         FinancialLedgerEntry.tipo_movimiento == "COBRO_EFECTIVO",
     ).order_by(FinancialLedgerEntry.creado_en.desc(), FinancialLedgerEntry.id.desc()).limit(100))
     return {"cobros": [{
-        "solicitud_id": movement.solicitud_id, "modalidad": movement.modalidad,
-        "efectivo": str(movement.monto_total), "digital": movement.detalle["cobrado_digital"],
-        "comision": str(movement.monto_comision),
+        **_cash_view(movement.solicitud_id, movement.modalidad, movement.detalle, movement),
         "tecnico_uid": movement.detalle["tecnico_id"],
-        "registrado_en": format_tegucigalpa_iso(movement.creado_en),
     } for movement in movements]}
 
 
