@@ -1,7 +1,13 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, CheckCircle2, DollarSign, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { User } from "firebase/auth";
+import { AlertCircle, ArrowLeft, CheckCircle2, DollarSign, Info, X } from "lucide-react";
 import { Button } from "./ui";
-import { formatLempiras } from "../lib/clientRequests";
+import { formatLempiras, formatUnitLabel } from "../lib/clientRequests";
+import {
+  fetchSuggestedRangeForSpecialty,
+  type SuggestedRangeResponse,
+  type SuggestedRangeUnitItem,
+} from "../lib/openRequests";
 
 type Props = {
   isOpen: boolean;
@@ -9,9 +15,11 @@ type Props = {
   onSubmit: (monto: number, justificacion: string) => Promise<void>;
   solicitudId: string;
   presupuestoOriginal: number;
+  especialidadId?: string | null;
   especialidadNombre?: string | null;
   municipio?: string | null;
   sector?: string | null;
+  user?: User;
 };
 
 export default function CounterOfferModal({
@@ -19,9 +27,11 @@ export default function CounterOfferModal({
   onClose,
   onSubmit,
   presupuestoOriginal,
+  especialidadId,
   especialidadNombre,
   municipio,
   sector,
+  user,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -31,6 +41,55 @@ export default function CounterOfferModal({
   const [justificacion, setJustificacion] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [suggestedRange, setSuggestedRange] = useState<SuggestedRangeResponse | null>(null);
+  const [loadingRange, setLoadingRange] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !user || !especialidadId) {
+      setSuggestedRange(null);
+      setLoadingRange(false);
+      return;
+    }
+    let active = true;
+    setLoadingRange(true);
+    fetchSuggestedRangeForSpecialty(user, especialidadId)
+      .then((range) => {
+        if (active) setSuggestedRange(range);
+      })
+      .finally(() => {
+        if (active) setLoadingRange(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, user, especialidadId]);
+
+  const referenceUnits = useMemo<SuggestedRangeUnitItem[]>(() => {
+    if (!suggestedRange?.tiene_referencia) return [];
+    if (suggestedRange.unidades && suggestedRange.unidades.length > 0) {
+      return suggestedRange.unidades;
+    }
+    if (
+      suggestedRange.unidad_cobro &&
+      suggestedRange.tarifa_promedio !== null &&
+      suggestedRange.rango_sugerido_min !== null &&
+      suggestedRange.rango_sugerido_max !== null
+    ) {
+      return [
+        {
+          unidad_cobro: suggestedRange.unidad_cobro,
+          tarifa_promedio: suggestedRange.tarifa_promedio,
+          tarifa_minima: suggestedRange.tarifa_minima,
+          tarifa_maxima: suggestedRange.tarifa_maxima,
+          rango_sugerido_min: suggestedRange.rango_sugerido_min,
+          rango_sugerido_max: suggestedRange.rango_sugerido_max,
+          cantidad_servicios: suggestedRange.servicios_comparables,
+          origen_tarifa: suggestedRange.origen_tarifa,
+        },
+      ];
+    }
+    return [];
+  }, [suggestedRange]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -151,6 +210,42 @@ export default function CounterOfferModal({
             </strong>
           </div>
         </div>
+
+        {/* Referencia compacta de mercado para esta especialidad */}
+        {step === "FORM" && especialidadId && (loadingRange || referenceUnits.length > 0) && (
+          <div
+            style={{
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: 8,
+              padding: "0.7rem 0.85rem",
+              marginBottom: "1.1rem",
+              fontSize: "0.84rem",
+              color: "#1e3a8a",
+            }}
+            role="status"
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, marginBottom: 4 }}>
+              <Info size={14} aria-hidden="true" />
+              <span>Referencia de mercado en esta especialidad</span>
+            </div>
+            {loadingRange ? (
+              <span>Consultando tarifas promedio…</span>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem 0.9rem" }}>
+                {referenceUnits.map((unitItem) => (
+                  <span key={unitItem.unidad_cobro}>
+                    <strong style={{ textTransform: "capitalize" }}>
+                      {formatUnitLabel(unitItem.unidad_cobro)}:
+                    </strong>{" "}
+                    {formatLempiras(unitItem.rango_sugerido_min)} – {formatLempiras(unitItem.rango_sugerido_max)}{" "}
+                    <span style={{ opacity: 0.8 }}>(prom. {formatLempiras(unitItem.tarifa_promedio)})</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {step === "FORM" ? (
           <div>

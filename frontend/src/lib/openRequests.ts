@@ -15,6 +15,7 @@ export type SuggestedRangeUnitItem = {
   rango_sugerido_min: number;
   rango_sugerido_max: number;
   cantidad_servicios: number;
+  origen_tarifa?: "CONFIGURADA" | "SERVICIOS_ACTIVOS";
 };
 
 export type SuggestedRangeResponse = {

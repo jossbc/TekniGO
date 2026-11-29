@@ -903,9 +903,11 @@ export default function TechnicianOpportunitiesManager({
           onSubmit={handleCounterOfferSubmit}
           solicitudId={counterOfferTarget.id}
           presupuestoOriginal={counterOfferTarget.presupuesto}
+          especialidadId={counterOfferTarget.especialidad_id || counterOfferTarget.especialidad?.id}
           especialidadNombre={counterOfferTarget.especialidad?.nombre}
           municipio={counterOfferTarget.municipio}
           sector={counterOfferTarget.sector}
+          user={user}
         />
       )}
     </div>
