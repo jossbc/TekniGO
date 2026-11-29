@@ -1,16 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { User } from "firebase/auth";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, CheckCircle2, CircleAlert, Clock3, Inbox, Check, X } from "lucide-react";
 import { errorMessage } from "../lib/api";
 import {
   acceptTechnicianDirectRequest,
-  listTechnicianDirectRequests,
   rejectTechnicianDirectRequest,
   type TechnicianDirectRequest,
 } from "../lib/directRequests";
 import LoadingState from "./LoadingState";
 import { Button } from "./ui";
+import type { TechnicianDashboardListProps } from "./TechnicianDashboardRequests";
 
 export type DirectRequest = TechnicianDirectRequest;
 
@@ -28,37 +28,13 @@ function formatShortDate(iso: string | null | undefined): string {
   });
 }
 
-export default function TechnicianIncomingRequestsCard({ user }: { user: User }) {
-  const [requests, setRequests] = useState<DirectRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [refreshTick, setRefreshTick] = useState(0);
+export default function TechnicianIncomingRequestsCard({ user, requests, loading, loadError, retry, onDecision }: TechnicianDashboardListProps & {
+  user: User;
+  onDecision: (request: TechnicianDirectRequest) => void;
+}) {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState("");
   const [actionError, setActionError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setLoadError("");
-
-    listTechnicianDirectRequests(user)
-      .then((data) => {
-        if (!active) return;
-        setRequests(Array.isArray(data) ? data : []);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setLoadError(errorMessage(err));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [user, refreshTick]);
 
   const pendingRequests = requests.filter((r) => normalizeEstado(r.estado) === "PENDIENTE");
 
@@ -75,9 +51,7 @@ export default function TechnicianIncomingRequestsCard({ user }: { user: User })
       const updated = decision === "accept"
         ? await acceptTechnicianDirectRequest(user, id)
         : await rejectTechnicianDirectRequest(user, id);
-      setRequests((prev) =>
-        prev.map((req) => (req.id === id ? { ...req, estado: updated.estado } : req)),
-      );
+      onDecision(updated);
       setActionNotice(successText);
     } catch (err) {
       setActionError(errorMessage(err));
@@ -155,7 +129,7 @@ export default function TechnicianIncomingRequestsCard({ user }: { user: User })
               type="button"
               className="button-outline"
               style={{ width: "auto", minHeight: "34px", padding: "6px 12px", fontSize: "12px" }}
-              onClick={() => setRefreshTick((tick) => tick + 1)}
+              onClick={retry}
             >
               Reintentar
             </Button>

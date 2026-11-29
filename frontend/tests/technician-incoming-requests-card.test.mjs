@@ -8,7 +8,7 @@ const React = require('react')
 let harness
 
 const result = await build({
-  entryPoints: ['src/components/TechnicianIncomingRequestsCard.tsx'],
+  entryPoints: ['src/components/TechnicianDashboardRequests.tsx'],
   bundle: true,
   write: false,
   platform: 'node',
@@ -44,7 +44,12 @@ new Function('require', 'module', 'exports', result.outputFiles[0].text)(id => {
   return require(id)
 }, module, module.exports)
 
-const nodes = tree => (!tree || typeof tree !== 'object' ? [] : [tree, ...React.Children.toArray(tree.props?.children).flatMap(nodes)])
+const cards = new Set(['TechnicianIncomingRequestsCard', 'TechnicianActiveJobsCard'])
+const nodes = tree => {
+  if (!tree || typeof tree !== 'object') return []
+  if (cards.has(tree.type?.name)) return nodes(tree.type(tree.props))
+  return [tree, ...React.Children.toArray(tree.props?.children).flatMap(nodes)]
+}
 const textOf = node => {
   if (node == null || typeof node === 'boolean') return ''
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -54,7 +59,7 @@ const textOf = node => {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-test('dashboard card fetches direct requests, filters only PENDIENTE items, and handles PATCH accept', async () => {
+test('dashboard cards share one request and move an accepted request to active jobs', async () => {
   harness = { index: 0, state: [], effects: [] }
   const user = { getIdToken: async () => 'token-abc' }
   const originalFetch = globalThis.fetch
@@ -63,7 +68,7 @@ test('dashboard card fetches direct requests, filters only PENDIENTE items, and 
 
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, method: options.method || 'GET', auth: options.headers?.Authorization })
-    if (url.endsWith('/technicians/me/direct-requests')) {
+    if (url.endsWith('/technicians/me/direct-requests?dashboard=true')) {
       return new Response(
         JSON.stringify([
           {
@@ -97,11 +102,12 @@ test('dashboard card fetches direct requests, filters only PENDIENTE items, and 
   const render = () => {
     harness.index = 0
     const tree = module.exports.default({ user })
+    const rendered = nodes(tree)
     for (const effect of harness.effects.splice(0)) {
       const cleanup = effect()
       if (cleanup) cleanups.push(cleanup)
     }
-    return nodes(tree)
+    return rendered
   }
 
   try {
@@ -111,7 +117,7 @@ test('dashboard card fetches direct requests, filters only PENDIENTE items, and 
     assert.equal(calls.length, 1)
     assert.equal(calls[0].auth, 'Bearer token-abc')
     assert.ok(loaded.some(n => textOf(n).includes('Joseline Banegas')))
-    assert.ok(!loaded.some(n => textOf(n).includes('Carlos Ya Aceptado')))
+    assert.ok(loaded.some(n => textOf(n).includes('Carlos Ya Aceptado')))
     assert.ok(loaded.some(n => textOf(n).includes('1 pendiente')))
 
     const acceptBtn = loaded.find(n => n.type === 'button' && n.props?.title === 'Aceptar solicitud')
@@ -123,6 +129,8 @@ test('dashboard card fetches direct requests, filters only PENDIENTE items, and 
     assert.ok(calls[1].url.endsWith('/technicians/me/direct-requests/req-pendiente/accept'))
     assert.ok(afterAccept.some(n => textOf(n).includes('No tienes solicitudes directas pendientes en este momento.')))
     assert.ok(afterAccept.some(n => n.props?.role === 'status' && textOf(n).includes('Solicitud aceptada correctamente.')))
+    assert.ok(afterAccept.some(n => textOf(n).includes('2 en curso')))
+    assert.equal(calls.length, 2)
   } finally {
     cleanups.forEach(cleanup => cleanup())
     globalThis.fetch = originalFetch
@@ -154,11 +162,12 @@ test('dashboard card renders friendly empty message when API returns no pending 
   const render = () => {
     harness.index = 0
     const tree = module.exports.default({ user })
+    const rendered = nodes(tree)
     for (const effect of harness.effects.splice(0)) {
       const cleanup = effect()
       if (cleanup) cleanups.push(cleanup)
     }
-    return nodes(tree)
+    return rendered
   }
 
   try {

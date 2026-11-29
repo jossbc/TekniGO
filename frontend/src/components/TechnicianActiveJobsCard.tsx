@@ -1,12 +1,6 @@
-import { useEffect, useState } from "react";
-import type { User } from "firebase/auth";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Briefcase, CheckCircle2, Clock3 } from "lucide-react";
-import { errorMessage } from "../lib/api";
-import {
-  listTechnicianDirectRequests,
-  type TechnicianDirectRequest,
-} from "../lib/directRequests";
+import type { TechnicianDashboardListProps } from "./TechnicianDashboardRequests";
 import LoadingState from "./LoadingState";
 import { Button } from "./ui";
 
@@ -16,35 +10,8 @@ function normalizeEstado(estado?: string): string {
 
 const ACTIVE_STATES = new Set(["ACEPTADA", "ASIGNADA", "EN_PROCESO", "EN PROCESO"]);
 
-export default function TechnicianActiveJobsCard({ user }: { user: User }) {
-  const [jobs, setJobs] = useState<TechnicianDirectRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setLoadError("");
-
-    listTechnicianDirectRequests(user)
-      .then((data) => {
-        if (!active) return;
-        const list = Array.isArray(data) ? data : [];
-        setJobs(list.filter((item) => ACTIVE_STATES.has(normalizeEstado(item.estado))));
-      })
-      .catch((err) => {
-        if (!active) return;
-        setLoadError(errorMessage(err));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [user, attempt]);
+export default function TechnicianActiveJobsCard({ requests, loading, loadError, retry }: TechnicianDashboardListProps) {
+  const jobs = requests.filter(item => ACTIVE_STATES.has(normalizeEstado(item.estado)));
 
   if (loading) {
     return (
@@ -87,7 +54,7 @@ export default function TechnicianActiveJobsCard({ user }: { user: User }) {
         <div className="alert" role="alert" style={{ marginTop: "8px" }}>
           <span>{loadError}</span>
           <Button type="button" className="button-outline" style={{ width: "fit-content", marginTop: 8 }}
-            onClick={() => setAttempt(value => value + 1)}>Reintentar</Button>
+            onClick={retry}>Reintentar</Button>
         </div>
       ) : jobs.length === 0 ? (
         <div

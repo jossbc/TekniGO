@@ -202,6 +202,14 @@ class TechnicianDirectRequestsTests(unittest.TestCase):
         self.assertEqual(detail["cliente_nombre"], "Joseline Banegas")
         self.assertEqual(detail["total_estimado"], 400.0)
 
+        completed = self._add_direct_request(tecnico_uid=self.tech_owner.firebase_uid, estado="COMPLETADA")
+        active = self._add_direct_request(tecnico_uid=self.tech_owner.firebase_uid, estado=" En proceso ")
+        claims = {"uid": self.tech_owner.firebase_uid}
+        dashboard = get_my_direct_requests_endpoint(Response(), claims, self.db, dashboard=True)
+        self.assertEqual({item["id"] for item in dashboard}, {req_newer.id, req_older.id, active.id})
+        history = get_my_direct_requests_endpoint(Response(), claims, self.db)
+        self.assertIn(completed.id, {item["id"] for item in history})
+
     def test_accept_and_reject_update_status_and_block_non_pending_repeats(self):
         req_1 = self._add_direct_request(tecnico_uid=self.tech_owner.firebase_uid, estado="Pendiente")
         req_2 = self._add_direct_request(tecnico_uid=self.tech_owner.firebase_uid, estado="Pendiente")

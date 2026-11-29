@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from typing import Any
@@ -226,24 +226,16 @@ def _serialize_direct_request(
     return payload
 
 
-def list_technician_direct_requests(claims: dict, db: Session) -> list[dict]:
+def list_technician_direct_requests(claims: dict, db: Session, *, dashboard: bool = False) -> list[dict]:
     """HU-22 / HU-31 / HU-34: Lista las solicitudes directas y abiertas adjudicadas al técnico autenticado."""
     user = _require_technician_user(claims, db)
-    direct_rows = list(
-        db.scalars(
-            select(DirectRequest)
-            .where(DirectRequest.tecnico_id.in_((user.firebase_uid, str(user.id))))
-            .order_by(DirectRequest.creada_en.desc(), DirectRequest.id.desc())
-        ).all()
-    )
-    open_rows = list(
-        db.scalars(
-            select(OpenRequest)
-            .where(OpenRequest.tecnico_id.in_((user.firebase_uid, str(user.id))))
-            .order_by(OpenRequest.creada_en.desc(), OpenRequest.id.desc())
-        ).all()
-    )
-    rows: list[Any] = [*direct_rows, *open_rows]
+    rows: list[Any] = []
+    for model in (DirectRequest, OpenRequest):
+        query = select(model).where(model.tecnico_id.in_((user.firebase_uid, str(user.id))))
+        if dashboard:
+            request_state = func.upper(func.trim(func.coalesce(func.nullif(model.estado, ""), "PENDIENTE")))
+            query = query.where(request_state.in_(("PENDIENTE", "ACEPTADA", "ASIGNADA", "EN_PROCESO", "EN PROCESO")))
+        rows.extend(db.scalars(query.order_by(model.creada_en.desc(), model.id.desc())).all())
     clients_by_uid, services_by_id, specialties_by_id = _resolve_related_maps(db, rows)
     from app.reviews import get_review_flags_map
 
@@ -442,9 +434,10 @@ def get_my_direct_requests_endpoint(
     response: Response,
     claims: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
+    dashboard: bool = False,
 ):
     response.headers["Cache-Control"] = "no-store, private"
-    return list_technician_direct_requests(claims, db)
+    return list_technician_direct_requests(claims, db, dashboard=dashboard)
 
 
 @router.get("/me/direct-requests/{solicitud_id}", response_model=TechnicianDirectRequestDetail, status_code=status.HTTP_200_OK)
