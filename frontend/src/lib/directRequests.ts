@@ -185,6 +185,9 @@ export const createDirectRequest = async (requestData: {
 export const listTechnicianDirectRequests = (user: User) =>
   api<TechnicianDirectRequest[]>(TECHNICIAN_DIRECT_REQUESTS_PATH, user);
 
+export const listTechnicianDashboardRequests = (user: User) =>
+  api<TechnicianDirectRequest[]>(`${TECHNICIAN_DIRECT_REQUESTS_PATH}?dashboard=true`, user);
+
 export type TechnicianDirectRequestDetail = TechnicianDirectRequest & {
   metodo_pago: string;
   modalidad: "DIRECTA";

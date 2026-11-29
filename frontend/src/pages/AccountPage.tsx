@@ -17,8 +17,7 @@ import TechnicianDocumentationCard from "../components/TechnicianDocumentationCa
 import TechnicianSettlementCard from "../components/TechnicianSettlementCard";
 import TechnicianPayoutCard from "../components/TechnicianPayoutCard";
 import TechnicianWalletPreview from "../components/TechnicianWalletPreview";
-import TechnicianIncomingRequestsCard from "../components/TechnicianIncomingRequestsCard";
-import TechnicianActiveJobsCard from "../components/TechnicianActiveJobsCard";
+import TechnicianDashboardRequests from "../components/TechnicianDashboardRequests";
 
 export default function AccountPage({ user, space }: { user: User; space?: "CLIENTE" | "TECNICO" }) {
   const location = useLocation();
@@ -236,8 +235,7 @@ export default function AccountPage({ user, space }: { user: User; space?: "CLIE
               )}
 
               {/* Tarjeta de Solicitudes entrantes con preview (HU-22) */}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianIncomingRequestsCard user={user} />}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianActiveJobsCard user={user} />}
+              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianDashboardRequests key={user.uid} user={user} />}
               {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <AvailabilityToggle user={user} />}
             </div>
           </>
