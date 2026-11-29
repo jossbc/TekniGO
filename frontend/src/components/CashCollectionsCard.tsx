@@ -3,9 +3,12 @@ import type { User } from 'firebase/auth'
 import { api, errorMessage } from '../lib/api'
 import { formatLempiras } from '../lib/settlements'
 import { Button } from './ui'
+import { RecordPagination, useRecordPage } from './RecordPagination'
+import './CashCollectionsCard.css'
 
 type Collection = {
   solicitud_id: string
+  cliente_nombre?: string | null
   modalidad: string
   efectivo: string
   digital: string
@@ -30,6 +33,7 @@ type Wallet = {
     id: string
     fecha: string
     servicio: string | null
+    cliente_nombre?: string | null
     concepto: string
     debito: string
     credito: string
@@ -43,7 +47,7 @@ type Wallet = {
 type Technician = { uid: string; nombre: string }
 
 const ownerPath = '/users/me/cash-collections'
-const walletPath = '/users/me/wallet'
+const walletPath = '/users/me/wallet?include_movements=false'
 const localDate = new Intl.DateTimeFormat('es-HN', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Tegucigalpa',
 })
@@ -55,9 +59,20 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
   const [error, setError] = useState('')
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const [filter, setFilter] = useState('TODOS')
+  const [cashFilter, setCashFilter] = useState<'pending' | 'registered'>('pending')
   const [walletOwner, setWalletOwner] = useState('')
   const [search, setSearch] = useState('')
   const [technicians, setTechnicians] = useState<Technician[] | null>(null)
+  const [reload, setReload] = useState(0)
+  const concepts = [...new Set(wallet?.movimientos.map(row => row.concepto))]
+  const activeFilter = concepts.includes(filter) ? filter : 'TODOS'
+  const movements = wallet?.movimientos.filter(row => activeFilter === 'TODOS' || row.concepto === activeFilter)
+  const registeredCount = collections?.filter(row => row.registrado_en).length ?? 0
+  const visibleCollections = admin ? collections : collections?.filter(row =>
+    Boolean(row.registrado_en) === (cashFilter === 'registered')
+  )
+  const movementPage = useRecordPage(movements ?? [], `${walletOwner}:${activeFilter}`)
+  const cashPage = useRecordPage(visibleCollections ?? [], cashFilter)
 
   useEffect(() => {
     let active = true
@@ -70,7 +85,7 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
         .catch(err => { if (active) setError(errorMessage(err)) })
     }
     return () => { active = false }
-  }, [admin, user])
+  }, [admin, user, reload])
 
   async function register(collection: Collection) {
     if (busy) return
@@ -113,7 +128,7 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
     finally { setBusy(false) }
   }
 
-  return <section className="account-card">
+  return <section className="account-card wallet-card">
     {admin && <>
       <h2>Consultar billetera de un técnico</h2>
       <form onSubmit={findTechnicians}>
@@ -132,37 +147,43 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
       </ul>}
     </>}
     {wallet && <>
-      <h2>{wallet.titular ? `Billetera de ${wallet.titular}` : 'Billetera'}</h2>
-      <dl>
-        <div><dt>Cobros digitales retenidos</dt><dd>{formatLempiras(wallet.saldo_retenido_servicios)}</dd></div>
+      <div className="wallet-card-heading">
+        <h2>{wallet.titular ? `Billetera de ${wallet.titular}` : 'Saldos'}</h2>
+        <Button type="button" className="button-outline" disabled={busy}
+          onClick={() => void loadWallet(walletOwner)}>Actualizar billetera</Button>
+      </div>
+      <dl className="wallet-balances">
         <div><dt>Saldo disponible</dt><dd>{formatLempiras(wallet.saldo_disponible)}</dd></div>
+        <div><dt>Cobros digitales retenidos</dt><dd>{formatLempiras(wallet.saldo_retenido_servicios)}</dd></div>
         <div><dt>Reservado para retiros</dt><dd>{formatLempiras(wallet.saldo_reservado)}</dd></div>
         <div><dt>Efectivo recibido</dt><dd>{formatLempiras(wallet.efectivo_recibido)}</dd></div>
         <div><dt>Comisiones pendientes</dt><dd>{formatLempiras(wallet.comisiones_pendientes)}</dd></div>
       </dl>
       <p>Los cobros digitales retenidos se liberan cuando el servicio se completa.</p>
-      <Button type="button" className="button-outline" disabled={busy}
-        onClick={() => void loadWallet(walletOwner)}>Actualizar billetera</Button>
-      <p>{wallet.restriccion_financiera ? 'Restringido por saldo' : 'Sin restricción por saldo'}</p>
-      <p>Servicios en efectivo sin liquidar {wallet.servicios_efectivo_sin_liquidar} de {wallet.limite_sin_liquidar}
-        {wallet.limite_deuda && <> · Límite de deuda {formatLempiras(wallet.limite_deuda)}</>}
-      </p>
+      <div className="wallet-balance-status">
+        <strong>{wallet.restriccion_financiera ? 'Restringido por saldo' : 'Sin restricción por saldo'}</strong>
+        <p>Servicios en efectivo sin liquidar: {wallet.servicios_efectivo_sin_liquidar} de {wallet.limite_sin_liquidar}
+          {wallet.limite_deuda && <> · Límite de deuda {formatLempiras(wallet.limite_deuda)}</>}
+        </p>
+      </div>
+    </>}
+    {admin && movements && <>
       <h3>Movimientos</h3>
       <label className="field">
         Concepto
-        <select value={filter} onChange={event => setFilter(event.currentTarget.value)}>
+        <select value={activeFilter} onChange={event => setFilter(event.currentTarget.value)}>
           <option value="TODOS">Todos</option>
-          {[...new Set(wallet.movimientos.map(row => row.concepto))].map(concept => (
+          {concepts.map(concept => (
             <option key={concept} value={concept}>{concept}</option>
           ))}
         </select>
       </label>
-      {wallet.movimientos.length === 0 && <p>Sin movimientos registrados.</p>}
-      <ul>
-        {wallet.movimientos.filter(row => filter === 'TODOS' || row.concepto === filter).map(row => (
+      {movements.length === 0 && <p>Sin movimientos registrados.</p>}
+      {movements.length > 0 && <ul className="wallet-movements">
+        {movementPage.rows.map(row => (
           <li key={row.id}>
             <strong>{row.concepto}</strong> · {localDate.format(new Date(row.fecha))}
-            {row.servicio && <> · Servicio {row.servicio.slice(0, 8)}</>}
+            {row.servicio && <> · {row.cliente_nombre || 'Cliente sin identificar'}</>}
             <div>Débito {formatLempiras(row.debito)} · Crédito {formatLempiras(row.credito)}
               {row.saldo !== null && <> · Saldo disponible {formatLempiras(row.saldo)}</>}
               {Number(row.deuda_generada) > 0 && <> · Deuda generada {formatLempiras(row.deuda_generada)}</>}
@@ -171,40 +192,71 @@ export default function CashCollectionsCard({ user, admin = false }: { user: Use
             </div>
           </li>
         ))}
-      </ul>
+      </ul>}
+      <RecordPagination {...movementPage.pagination} />
     </>}
     <h2>Cobros en efectivo</h2>
     <p>El efectivo se recibe fuera de la plataforma.</p>
     {error && <p className="alert" role="alert">{error}</p>}
-    {collections?.length === 0 && <p>Sin cobros en efectivo para mostrar.</p>}
+    {error && (collections === null || (!admin && wallet === null)) && (
+      <Button type="button" className="button-outline" disabled={busy} onClick={() => {
+        setError('')
+        setReload(value => value + 1)
+      }}>Reintentar carga</Button>
+    )}
+    {!admin && collections && (
+      <label className="field">
+        Estado del cobro
+        <select value={cashFilter} onChange={event => {
+          setCashFilter(event.currentTarget.value === 'registered' ? 'registered' : 'pending')
+          setConfirming(null)
+        }}>
+          <option value="pending">Pendientes ({collections.length - registeredCount})</option>
+          <option value="registered">Registrados ({registeredCount})</option>
+        </select>
+      </label>
+    )}
+    {visibleCollections?.length === 0 && (
+      <p>{admin ? 'Sin cobros en efectivo para mostrar.' : cashFilter === 'pending' ? 'Sin cobros pendientes.' : 'Sin cobros registrados.'}</p>
+    )}
     {collections === null && !error && <p role="status">Cargando cobros…</p>}
-    {collections?.map(collection => {
-      const key = `${collection.modalidad}:${collection.solicitud_id}`
-      return <article key={key} className="account-card">
-        <h3>Servicio {collection.solicitud_id.slice(0, 8)}</h3>
-        <p>Efectivo {formatLempiras(collection.efectivo)} · Digital {formatLempiras(collection.digital)} · Comisión total {formatLempiras(collection.comision)}</p>
-        {Number(collection.efectivo_ajuste) > 0 && <p>Ajuste en efectivo {formatLempiras(collection.efectivo_ajuste!)}</p>}
-        {collection.registrado_en ? (
-          <>
-            <p>Registrado el {localDate.format(new Date(collection.registrado_en))}</p>
-            {admin && collection.tecnico_uid && (
-              <Button type="button" className="button-outline" disabled={busy} onClick={() => void loadWallet(collection.tecnico_uid!)}>
-                Consultar billetera del técnico
-              </Button>
+    <div className="cash-collection-list">
+      {cashPage.rows.map(collection => {
+        const key = `${collection.modalidad}:${collection.solicitud_id}`
+        return <article key={key} className="cash-collection">
+          <h3>{collection.cliente_nombre || 'Cliente sin identificar'}</h3>
+          <p>{collection.modalidad === 'ABIERTA' ? 'Solicitud abierta' : 'Solicitud directa'}</p>
+          <dl className="cash-collection-amounts">
+            <div><dt>Cobro en efectivo</dt><dd>{formatLempiras(collection.efectivo)}</dd></div>
+            {Number(collection.digital) > 0 && <div><dt>Digital</dt><dd>{formatLempiras(collection.digital)}</dd></div>}
+            <div className="cash-collection-commission"><dt>Comisión total</dt><dd>{formatLempiras(collection.comision)}</dd></div>
+            {collection.efectivo_ajuste && Number(collection.efectivo_ajuste) > 0 && (
+              <div><dt>Ajuste en efectivo</dt><dd>{formatLempiras(collection.efectivo_ajuste)}</dd></div>
             )}
-          </>
-        ) : confirming === key ? (
-          <>
-            <p>Confirma que recibiste {formatLempiras(collection.efectivo)} en efectivo.</p>
-            <div className="responsive-actions">
-              <Button type="button" className="button-outline" disabled={busy} onClick={() => setConfirming(null)}>Cancelar</Button>
-              <Button type="button" disabled={busy} onClick={() => void register(collection)}>Confirmar cobro</Button>
-            </div>
-          </>
-        ) : !admin && (
-          <Button type="button" className="button-outline" disabled={busy} onClick={() => setConfirming(key)}>Registrar cobro</Button>
-        )}
-      </article>
-    })}
+          </dl>
+          {collection.registrado_en ? (
+            <>
+              <p>Registrado el {localDate.format(new Date(collection.registrado_en))}</p>
+              {admin && collection.tecnico_uid && (
+                <Button type="button" className="button-outline" disabled={busy} onClick={() => void loadWallet(collection.tecnico_uid!)}>
+                  Consultar billetera del técnico
+                </Button>
+              )}
+            </>
+          ) : confirming === key ? (
+            <>
+              <p>Confirma que recibiste {formatLempiras(collection.efectivo)} en efectivo.</p>
+              <div className="cash-collection-actions">
+                <Button type="button" className="button-outline" disabled={busy} onClick={() => setConfirming(null)}>Cancelar</Button>
+                <Button type="button" disabled={busy} onClick={() => void register(collection)}>Confirmar cobro</Button>
+              </div>
+            </>
+          ) : !admin && (
+            <Button type="button" className="button-outline cash-collection-register" disabled={busy} onClick={() => setConfirming(key)}>Registrar cobro</Button>
+          )}
+        </article>
+      })}
+    </div>
+    <RecordPagination {...cashPage.pagination} />
   </section>
 }

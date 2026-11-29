@@ -6,13 +6,16 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.identity_documents import _require_admin
-from app.models import CatalogChange, OperationalSettings, Specialty, SpecialtySuggestion, SuggestedTariff, User
+from app.models import (
+    CatalogChange, OpenRequest, OperationalSettings, Service, Specialty, SpecialtySuggestion,
+    SuggestedTariff, TechnicianSpecialty, User,
+)
 from app.security import get_current_user
 from app.services import VALID_UNITS, validate_unit
 
@@ -189,6 +192,26 @@ def _lock_category(db, category_id):
 def update_category(category_id: uuid.UUID, data: CategoryInput, claims=Depends(get_current_user), db: Session = Depends(get_db)):
     admin = _require_admin(claims, db)
     return _save_category(db, admin, data, _lock_category(db, category_id))
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(category_id: uuid.UUID, claims=Depends(get_current_user), db: Session = Depends(get_db)):
+    admin = _require_admin(claims, db)
+    row = _lock_category(db, category_id)
+    in_use = "La categoría tiene técnicos, servicios o solicitudes asociados. Puedes desactivarla desde el catálogo."
+    for reference in (TechnicianSpecialty.especialidad_id, Service.especialidad_id, OpenRequest.especialidad_id):
+        if db.scalar(select(reference).where(reference == category_id).limit(1)) is not None:
+            raise HTTPException(409, in_use)
+
+    previous = _category(row)
+    try:
+        db.execute(delete(SuggestedTariff).where(SuggestedTariff.especialidad_id == category_id))
+        db.delete(row)
+        _audit(db, admin, f"categoria:{category_id}", previous, {"eliminada": True})
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, in_use) from None
 
 
 @router.put("/categories/{category_id}/tariffs/{unit}")

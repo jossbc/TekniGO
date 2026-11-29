@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import { FileText, RefreshCw } from "lucide-react";
 import { Button } from "./ui";
 import ModalShell from "./ModalShell";
+import { RecordPagination, useRecordPage } from "./RecordPagination";
 import { errorMessage } from "../lib/api";
 import {
   fetchAdminPrivateEvidenceBlob,
@@ -17,6 +18,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const history = useRecordPage(items, estado);
 
   const [selected, setSelected] = useState<AdminCancellationJustification | null>(null);
   const [observaciones, setObservaciones] = useState("");
@@ -24,21 +26,25 @@ export default function AdminCancellationJustifications({ user }: { user: User }
   const [modalError, setModalError] = useState("");
   const [preview, setPreview] = useState<{ url: string; type: string; label: string } | null>(null);
   const objectUrlRef = useRef("");
+  const loadVersion = useRef(0);
 
   async function load() {
+    const version = ++loadVersion.current;
     setLoading(true);
     setError("");
     try {
-      setItems(await listAdminJustificationsApi(user, estado));
+      const result = await listAdminJustificationsApi(user, estado);
+      if (version === loadVersion.current) setItems(result);
     } catch (err) {
-      setError(errorMessage(err));
+      if (version === loadVersion.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     void load();
+    return () => { loadVersion.current += 1; };
   }, [user, estado]);
 
   useEffect(() => {
@@ -99,7 +105,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
 
   return (
     <section className="account-card" style={{ marginBlock: 24 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div className="admin-review-heading">
         <div>
           <h2>Justificaciones de cancelación</h2>
           <p style={{ margin: 0, color: "#475569", fontSize: "14px" }}>
@@ -107,7 +113,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
           </p>
         </div>
         <Button type="button" className="button-outline" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={16} /> Actualizar
+          <RefreshCw size={16} /> {error ? "Reintentar" : "Actualizar"}
         </Button>
       </div>
 
@@ -130,7 +136,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
       </div>
 
       {loading && <p>Cargando justificaciones de cancelación…</p>}
-      {!loading && items.length === 0 && (
+      {!loading && !error && items.length === 0 && (
         <p style={{ padding: "20px", textAlign: "center", color: "#64748b" }}>
           No hay justificaciones de cancelación para el filtro seleccionado.
         </p>
@@ -150,7 +156,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {history.rows.map((item) => (
                 <tr key={item.id}>
                   <td>
                     <strong>{item.autor_nombre}</strong> ({item.responsable_rol || "—"})
@@ -180,6 +186,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
           </table>
         </div>
       )}
+      {!loading && <RecordPagination {...history.pagination} />}
 
       <ModalShell isOpen={Boolean(selected)} onClose={closeModal} title="Revisión de justificación de cancelación">
         {selected && (

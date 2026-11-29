@@ -65,7 +65,8 @@ from app.payment_reconciliation_service import (
 from app.service_reception import confirm_service_reception_by_client
 from app.technician_direct_requests import respond_to_direct_request
 from app.wallet import (
-    admin_wallet, find_wallet_technicians, my_wallet, recent_admin_cash_collections,
+    admin_wallet, find_wallet_technicians, my_cash_collections, my_wallet, my_wallet_summary,
+    recent_admin_cash_collections,
     register_cash_collection, service_receipt, wallet_overview,
 )
 
@@ -456,7 +457,11 @@ class DigitalPaymentsHu38Tests(unittest.TestCase):
         req.finalizacion_reportada_en = datetime.now(timezone.utc)
         self.db.commit()
         confirm_service_reception_by_client(req.id, {"uid": cli.firebase_uid}, self.db)
+        pending_cash = my_cash_collections(Response(), {"uid": tec.firebase_uid}, self.db)["cobros"]
+        self.assertEqual(pending_cash[0]["cliente_nombre"], cli.nombre_completo)
+        self.assertIsNone(pending_cash[0]["registrado_en"])
         cash_res = register_cash_collection(self.db, tec.firebase_uid, req.id)
+        self.assertEqual(cash_res["cliente_nombre"], cli.nombre_completo)
         self.assertEqual(cash_res["efectivo"], "200.00")
         self.assertEqual(cash_res["digital"], "500.00")
         self.assertEqual(cash_res["comision"], "70.00")  # 10% de 700.00
@@ -467,11 +472,20 @@ class DigitalPaymentsHu38Tests(unittest.TestCase):
         self.assertEqual(wallet["saldo_disponible"], "430.00")
         self.assertEqual(wallet["efectivo_recibido"], "200.00")
         self.assertEqual(wallet["comisiones_pendientes"], "0.00")
+        self.assertEqual(my_wallet_summary(Response(), {"uid": tec.firebase_uid}, self.db), {
+            "saldo_disponible": wallet["saldo_disponible"],
+            "saldo_retenido_servicios": wallet["saldo_retenido_servicios"],
+            "comisiones_pendientes": wallet["comisiones_pendientes"],
+        })
         cash_movement = next(row for row in wallet["movimientos"] if row["concepto"].startswith("Efectivo recibido"))
+        self.assertEqual(cash_movement["cliente_nombre"], cli.nombre_completo)
+        detail = my_wallet(Response(), {"uid": tec.firebase_uid}, self.db, include_movements=False)
+        self.assertEqual(detail, {**wallet, "movimientos": []})
         self.assertEqual((cash_movement["credito"], cash_movement["saldo"]), ("0.00", "430.00"))
         self.db.add(UserRole(usuario_id=cli.id, rol="ADMIN"))
         self.db.commit()
         admin_history = recent_admin_cash_collections(Response(), {"uid": cli.firebase_uid}, self.db)["cobros"]
+        self.assertEqual(admin_history[0]["cliente_nombre"], cli.nombre_completo)
         self.assertEqual(admin_history[0]["efectivo_ajuste"], "200.00")
 
         receipt = service_receipt(req.id, Response(), claims={"uid": cli.firebase_uid}, db=self.db)

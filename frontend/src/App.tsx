@@ -18,6 +18,7 @@ import ClientRequestsPage from "./pages/ClientRequestsPage";
 import PublishOpenRequestPage from "./pages/PublishOpenRequestPage";
 import TechnicianOpportunitiesPage from "./pages/TechnicianOpportunitiesPage";
 import TechnicianRequestsPage from "./pages/TechnicianRequestsPage";
+import TechnicianWalletPage from "./pages/TechnicianWalletPage";
 
 export default function App() {
   const { pathname } = useLocation();
@@ -67,6 +68,7 @@ export default function App() {
       <Route path="/mis-trabajos" element={user ? <ClientRequestsPage user={user} jobsOnly /> : <Navigate to="/ingresar" replace />} />
       <Route path="/mis-trabajos/:id" element={user ? <ClientRequestsPage user={user} jobsOnly /> : <Navigate to="/ingresar" replace />} />
       <Route path="/tecnico" element={user ? <AccountPage user={user} space="TECNICO" /> : <Navigate to="/ingresar" replace />} />
+      <Route path="/tecnico/billetera" element={user ? <TechnicianWalletPage user={user} /> : <Navigate to="/ingresar" replace />} />
       <Route path="/tecnico/oportunidades" element={user ? <TechnicianOpportunitiesPage user={user} /> : <Navigate to="/ingresar" replace />} />
       <Route path="/tecnico/oportunidades/:id" element={user ? <TechnicianOpportunitiesPage user={user} /> : <Navigate to="/ingresar" replace />} />
       <Route path="/tecnico/solicitudes" element={user ? <TechnicianRequestsPage user={user} /> : <Navigate to="/ingresar" replace />} />

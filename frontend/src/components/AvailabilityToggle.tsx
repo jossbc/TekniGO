@@ -18,10 +18,12 @@ export function AvailabilityToggle({ user }: { user: User }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError("");
     api<AvailabilityData>("/technicians/me/availability", user)
       .then((res) => {
         if (active) {
@@ -38,7 +40,7 @@ export function AvailabilityToggle({ user }: { user: User }) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, attempt]);
 
   async function toggleAvailability() {
     if (!data) return;
@@ -60,7 +62,16 @@ export function AvailabilityToggle({ user }: { user: User }) {
 
   if (loading) return <section className="account-card"><LoadingState message="Consultando tu disponibilidad." /></section>;
 
-  const isAvailable = Boolean(data?.disponible);
+  if (!data) return (
+    <section className="account-card">
+      <h2>Estado de disponibilidad</h2>
+      <p className="alert" role="alert">{error}</p>
+      <Button type="button" className="button-outline" style={{ width: "fit-content" }}
+        onClick={() => setAttempt(value => value + 1)}>Reintentar</Button>
+    </section>
+  );
+
+  const isAvailable = data.disponible;
 
   return (
     <section className="account-card" aria-labelledby="availability-heading">

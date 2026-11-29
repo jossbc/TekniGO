@@ -9,8 +9,6 @@ import {
   MessageSquare,
   RefreshCw,
   Send,
-  Wifi,
-  WifiOff,
 } from 'lucide-react'
 import { ApiError } from '../lib/api'
 import {
@@ -56,48 +54,6 @@ function formatMessageTime(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   })
-}
-
-const CONNECTION_BADGES: Record<
-  ChatConnectionState,
-  { label: string; bg: string; color: string; border: string }
-> = {
-  idle: {
-    label: 'Preparando chat...',
-    bg: '#f1f5f9',
-    color: '#475569',
-    border: '#cbd5e1',
-  },
-  connecting: {
-    label: 'Conectando en vivo...',
-    bg: '#eff6ff',
-    color: '#1d4ed8',
-    border: '#bfdbfe',
-  },
-  connected: {
-    label: 'Conectado en vivo',
-    bg: '#f0fdf4',
-    color: '#166534',
-    border: '#bbf7d0',
-  },
-  reconnecting: {
-    label: 'Reconectando...',
-    bg: '#fefce8',
-    color: '#a16207',
-    border: '#fde047',
-  },
-  offline: {
-    label: 'Sin conexión',
-    bg: '#fef2f2',
-    color: '#b91c1c',
-    border: '#fecaca',
-  },
-  closed: {
-    label: 'Chat deshabilitado',
-    bg: '#f1f5f9',
-    color: '#475569',
-    border: '#cbd5e1',
-  },
 }
 
 export default function ContractChatPanel({
@@ -499,7 +455,6 @@ export default function ContractChatPanel({
     })()
   }
 
-  const badge = CONNECTION_BADGES[connectionState]
   const isClosed = connectionState === 'closed' || closedPermanentlyRef.current
 
   return (
@@ -541,30 +496,6 @@ export default function ContractChatPanel({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '3px 10px',
-              borderRadius: '999px',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              background: badge.bg,
-              color: badge.color,
-              border: `1px solid ${badge.border}`,
-            }}
-          >
-            {connectionState === 'connected' ? (
-              <Wifi size={12} />
-            ) : connectionState === 'closed' ? (
-              <Lock size={12} />
-            ) : (
-              <WifiOff size={12} />
-            )}
-            {badge.label}
-          </span>
-
           {(connectionState === 'reconnecting' || connectionState === 'offline') && (
             <button
               type="button"

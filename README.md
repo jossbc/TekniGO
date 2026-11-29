@@ -1,23 +1,17 @@
 # TekniGO
 
-TekniGO es un proyecto en desarrollo para conectar a personas que necesitan un servicio con técnicos que pueden realizarlo, pensado para Honduras.
+TekniGO conecta a personas que necesitan un servicio con técnicos que pueden realizarlo en Honduras.
 
 Una misma cuenta puede usarse como **cliente y técnico**, sin volver a registrarse.
 
-## Qué se puede hacer actualmente
+## Funcionalidades
 
-- Crear una cuenta, iniciar sesión y recuperar la contraseña por correo.
-- Entrar al espacio de cliente o técnico. Si la cuenta tiene ambos roles, elegir cómo continuar.
-- Agregar el otro rol desde la cuenta sin volver a ingresar los datos personales.
-- Consultar el perfil y editar el correo y el teléfono. El nombre y el DNI no se pueden editar desde el formulario.
-- Elegir varias especialidades y proponer una nueva con la opción **Otro**.
-- Como técnico, crear, editar, activar y desactivar servicios relacionados con las especialidades guardadas.
-- Cambiar la disponibilidad del técnico. Estar disponible no reemplaza la verificación de identidad.
-- Enviar imágenes del DNI por ambos lados y una selfie para solicitar la verificación de identidad. Se aceptan JPG, PNG y WEBP de hasta 5 MB por archivo.
-
-Los documentos de identidad no se muestran en el perfil público. Con el procesamiento local configurado, el envío inicia una verificación básica; un resultado incierto o un error mantiene la identidad pendiente. El correo confirmado es un requisito adicional para contratar.
-
-La interfaz incluye ajustes para celular, tableta y computadora. Todavía está pendiente comprobar visualmente todas las pantallas en distintos dispositivos.
+- **Cuenta y perfil.** Registro, acceso, recuperación de contraseña, gestión de roles y verificación de identidad.
+- **Clientes.** Buscar técnicos en el catálogo, enviar solicitudes directas o abiertas, comparar propuestas, acordar el presupuesto, confirmar la recepción del trabajo y dejar una reseña.
+- **Técnicos.** Gestionar especialidades, servicios, tarifas, zonas de cobertura y disponibilidad, responder a solicitudes y reportar trabajos finalizados.
+- **Comunicación.** Chatear dentro de una contratación y consultar notificaciones.
+- **Pagos.** Registrar cobros en efectivo, consultar comisiones y movimientos de billetera, presentar comprobantes de liquidación y gestionar desembolsos. El pago digital usa Stripe Sandbox para probar cobros y devoluciones.
+- **Administración.** Revisar expedientes y sugerencias de especialidades, resolver incidencias, suspender cuentas, consultar billeteras y exportar reportes de demanda en CSV.
 
 ## Cómo está organizado
 
@@ -25,9 +19,13 @@ La interfaz incluye ajustes para celular, tableta y computadora. Todavía está 
 | --- | --- |
 | `frontend/` | Pantallas, formularios y diseño. Usa React y TypeScript. |
 | `backend/` | Cuentas, roles, servicios y validaciones. Usa Python y FastAPI. |
-| `docs/` | Referencias de diseño del proyecto. |
+| `docs/` | Guía de diseño y documentación de sprints. |
 
-Firebase gestiona el acceso de los usuarios. Supabase guarda los datos de la aplicación. La publicación está preparada para usar Vercel y Render.
+Firebase gestiona el acceso y Supabase aloja la base de datos y el almacenamiento privado de documentos. El frontend y el backend se despliegan en Azure Container Apps.
+
+## Documentación
+
+- [Guía de diseño](docs/linea-grafica.md)
 
 ## Ejecutar el proyecto en tu equipo
 
@@ -129,8 +127,8 @@ el mismo correo. Los usuarios y documentos de desarrollo son independientes.
 
 Las transacciones de desarrollo excluyen `public` del search_path. Alembic lleva
 su revisión en `teknigo_dev.alembic_version`; al faltar una tabla de desarrollo
-no se consulta su equivalente publicado. En Render conservar el esquema
-predeterminado `public`; no copiar DATABASE_SCHEMA=teknigo_dev al servicio publicado.
+no se consulta su equivalente publicado. En producción se conserva el esquema
+predeterminado `public`. Reserva `DATABASE_SCHEMA=teknigo_dev` para el desarrollo local.
 
 FastAPI puede ejecutar PaddleOCR y DeepFace en un proceso Python local con tiempo
 límite de 180 segundos. Las imágenes se transmiten por memoria, no mediante
@@ -206,18 +204,7 @@ base de TekniGO; cambiarlo invalida esa confirmación.
 Los errores del proveedor no habilitan la contratación. Cambiar de correo exige
 confirmar la nueva dirección antes de poder contratar.
 
-Los futuros endpoints de creación y confirmación de contrataciones deben usar
-`client: User = Depends(get_enabled_client)` importado desde `app.permissions`,
-compartir `db: Session = Depends(get_db)` y guardar la operación en esa sesión.
-La dependencia vuelve a consultar la identidad con bloqueo de fila y comprueba
-el correo y el teléfono en ese momento. Consultar antes el estado o habilitar un botón no
-autoriza una escritura posterior. Para llamadas internas, reutilizar
-`require_enabled_client` sobre la cuenta obtenida del servidor.
-
-Actualmente no existen endpoints de creación/confirmación de contrataciones en
-el repositorio. La conexión de esta dependencia con esos endpoints queda pendiente
-de HU-20; la creación de servicios del catálogo del técnico no es una contratación.
-Esta regla no requiere nuevas migraciones.
+La regla se centraliza en `require_enabled_client` de `backend/app/permissions.py`. La consulta de elegibilidad permite informar al usuario sobre los requisitos pendientes. Las acciones de contratación deben comprobar los permisos en el servidor al ejecutarse.
 
 ## Comprobar los cambios
 
@@ -302,11 +289,9 @@ en las pantallas autenticadas y en la portada con sesión iniciada.
 
 Trabajamos con una rama por tarea y revisión antes de integrar los cambios. Reutiliza los componentes y estilos existentes para mantener el mismo diseño. Si cambias la estructura de la base, incluye su actualización en `backend/migrations/`.
 
-Para publicar las pantallas en Vercel, usa `frontend` como carpeta del proyecto, `npm run build` como comando de construcción y `dist` como carpeta de salida.
+[GitHub Actions](.github/workflows/checks.yml) ejecuta las comprobaciones y llama al [flujo de despliegue en Azure](.github/workflows/deploy.yml) para `main`. El despliegue publica las imágenes de Docker, aplica las migraciones de Alembic en Supabase y verifica la salud del backend y la versión publicada del frontend.
 
-Antes de publicar, configura Firebase, la conexión a Supabase y `CORS_ORIGINS` con la dirección de la web autorizada. Aplica también las actualizaciones pendientes de la base de datos y revisa el almacenamiento privado de documentos.
-
-La referencia de colores y tipografías está en [la guía de diseño](docs/linea-grafica.md).
+La configuración de producción incluye Firebase, la conexión a Supabase, `CORS_ORIGINS` con el origen autorizado del frontend y el almacenamiento privado de documentos.
 
 La bandeja administrativa distingue clientes (azul) y técnicos (naranja), con filtros por tipo de cuenta.
 `GET /admin/dossiers?tipo=TODOS|CLIENTE|TECNICO` pagina la bandeja sin duplicar cuentas con ambos roles.

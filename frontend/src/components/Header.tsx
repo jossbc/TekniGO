@@ -6,7 +6,7 @@ import NotificationTray from "./NotificationTray";
 
 type Mode = "login" | "register";
 
-export default function Header({ mode, authenticated, name, email, showBrand = true, accountHref = "/perfil", accountLabel = "Mi perfil" }: { mode?: Mode; authenticated: boolean; name?: string; email?: string | null; showBrand?: boolean; accountHref?: string; accountLabel?: string }) {
+export default function Header({ mode, authenticated, name, email, showBrand = true, accountHref = "/perfil", accountLabel }: { mode?: Mode; authenticated: boolean; name?: string; email?: string | null; showBrand?: boolean; accountHref?: string; accountLabel?: string }) {
   return (
     <header className={`header${showBrand ? "" : " header--access"}${authenticated ? " header--authenticated" : ""}`}>
       {showBrand && <Brand />}

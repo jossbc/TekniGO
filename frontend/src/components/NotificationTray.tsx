@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { onIdTokenChanged, type User } from "firebase/auth";
-import { Bell, Check, CheckCheck, ExternalLink, Wifi, WifiOff } from "lucide-react";
+import { Bell, Check, CheckCheck, ExternalLink } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../lib/api";
 import { auth } from "../lib/firebase";
@@ -30,7 +30,6 @@ import {
   markNotificationRead,
   mergeNotifications,
   resolveNotificationsWsUrl,
-  type NotificationConnectionState,
   type NotificationFilter,
   type UserNotification,
 } from "../lib/notifications";
@@ -172,7 +171,6 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [connectionState, setConnectionState] = useState<NotificationConnectionState>("idle");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [activeFilter, setActiveFilter] = useState<NotificationFilter>("TODAS");
@@ -288,7 +286,6 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
     if (!activeUser) {
       setItems([]);
       setUnreadCount(0);
-      setConnectionState("idle");
       return;
     }
 
@@ -333,15 +330,12 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
     async function connectWs(forceTokenRefresh = false) {
       if (cancelled || !activeUser) return;
       if (typeof WebSocket === "undefined") {
-        setConnectionState("offline");
         return;
       }
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        setConnectionState("offline");
         return;
       }
 
-      setConnectionState(attempt === 0 ? "connecting" : "reconnecting");
       let token = "";
       try {
         token = await activeUser.getIdToken(forceTokenRefresh);
@@ -363,7 +357,6 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
           return;
         }
         attempt = 0;
-        setConnectionState("connected");
         stopHeartbeat();
         heartbeatTimer = setInterval(() => {
           if (socket.readyState === WebSocket.OPEN) {
@@ -393,16 +386,10 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
         }
       };
 
-      socket.onerror = () => {
-        if (cancelled) return;
-        setConnectionState("reconnecting");
-      };
-
       socket.onclose = (event) => {
         stopHeartbeat();
         if (cancelled) return;
         if (event.code === NOTIFICATION_WS_CLOSE_FORBIDDEN) {
-          setConnectionState("offline");
           return;
         }
         const needsRefresh = event.code === NOTIFICATION_WS_CLOSE_UNAUTHORIZED;
@@ -416,12 +403,10 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
         clearTimeout(reconnectTimer);
       }
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        setConnectionState("offline");
         return;
       }
       const delay = getNotificationReconnectDelayMs(attempt);
       attempt += 1;
-      setConnectionState("reconnecting");
       reconnectTimer = setTimeout(() => {
         void loadSnapshot(true);
         void connectWs(forceTokenRefresh);
@@ -606,22 +591,6 @@ export default function NotificationTray({ user }: NotificationTrayProps) {
           <div className="notification-tray-header">
             <div className="notification-tray-title">
               <strong>Notificaciones</strong>
-              <span
-                className={`notification-live-status notification-live-status--${connectionState}`}
-                title="Estado de conexión en tiempo real"
-              >
-                {connectionState === "connected" ? (
-                  <>
-                    <Wifi size={12} aria-hidden="true" /> En vivo
-                  </>
-                ) : connectionState === "reconnecting" || connectionState === "connecting" ? (
-                  "Sincronizando..."
-                ) : (
-                  <>
-                    <WifiOff size={12} aria-hidden="true" /> Offline
-                  </>
-                )}
-              </span>
             </div>
             {safeUnreadCount > 0 && (
               <button
