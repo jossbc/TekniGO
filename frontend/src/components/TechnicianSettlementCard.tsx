@@ -136,21 +136,10 @@ export default function TechnicianSettlementCard({ user }: { user: User }) {
       {notice && <p className="success-alert" role="status">{notice}</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       {data.liquidaciones.length > 0 && (
-<<<<<<< Updated upstream
-        <ul aria-label="Mis liquidaciones">
-          {history.rows.map(item => (
-            <li key={item.id}>
-              <strong>{formatLempiras(item.importe_declarado)}</strong> · Ref. {item.referencia} · {settlementStatuses[item.estado]}
-              {item.importe_aplicado !== '0.00' && <> · Aplicado {formatLempiras(item.importe_aplicado)}</>}
-              {item.observacion && <><br /><small>Observación: {item.observacion}</small></>}
-            </li>
-          ))}
-        </ul>
-=======
         <div className="ledger-block">
           <h3 className="ledger-heading">Historial de liquidaciones</h3>
           <ul className="ledger-list" aria-label="Mis liquidaciones">
-            {data.liquidaciones.map(item => (
+            {history.rows.map(item => (
               <li key={item.id} className="ledger-row">
                 <div className="ledger-row-main">
                   <strong>{formatLempiras(item.importe_declarado)}</strong>
@@ -167,7 +156,6 @@ export default function TechnicianSettlementCard({ user }: { user: User }) {
             ))}
           </ul>
         </div>
->>>>>>> Stashed changes
       )}
       <RecordPagination {...history.pagination} />
     </section>

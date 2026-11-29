@@ -30,7 +30,7 @@ import { AvailabilityToggle } from "../components/AvailabilityToggle";
 import TechnicianDocumentationCard from "../components/TechnicianDocumentationCard";
 import TechnicianSettlementCard from "../components/TechnicianSettlementCard";
 import TechnicianPayoutCard from "../components/TechnicianPayoutCard";
-import TechnicianWalletPreview from "../components/TechnicianWalletPreview";
+import CashCollectionsCard from "../components/CashCollectionsCard";
 import TechnicianDashboardRequests from "../components/TechnicianDashboardRequests";
 
 type TechTab = "operacion" | "billetera" | "finanzas";
@@ -309,29 +309,6 @@ export default function AccountPage({ user, space }: { user: User; space?: "CLIE
                   </Button>
                 </div>
               )}
-<<<<<<< Updated upstream
-              {profile.roles.includes("TECNICO") && <TechnicianDocumentationCard user={user} />}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianSettlementCard user={user} />}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianPayoutCard user={user} />}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianWalletPreview key={user.uid} user={user} />}
-              {/* Tarjeta de Ofertas disponibles */}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && (
-                <section className="account-card">
-                  <span className="step-icon">
-                    <ClipboardList size={22} />
-                  </span>
-                  <h2>Ofertas disponibles</h2>
-                  <p>Consulta solicitudes abiertas compatibles con tus especialidades y zonas de cobertura para postularte o descartar las que no te interesen.</p>
-                  <Link to="/tecnico/oportunidades">
-                    Ver ofertas compatibles <ArrowUpRight size={15} />
-                  </Link>
-                </section>
-              )}
-
-              {/* Tarjeta de Solicitudes entrantes con preview (HU-22) */}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <TechnicianDashboardRequests key={user.uid} user={user} />}
-              {profile.roles.includes("TECNICO") && (space === "TECNICO" || !space) && <AvailabilityToggle user={user} />}
-=======
               {roleNotice && (
                 <div className="success-alert" role="status">
                   {roleNotice}
@@ -425,8 +402,7 @@ export default function AccountPage({ user, space }: { user: User; space?: "CLIE
                   {techTab === "operacion" && (
                     <div className="workspace-tab-content">
                       <div className="account-grid">
-                        <TechnicianIncomingRequestsCard user={user} />
-                        <TechnicianActiveJobsCard user={user} />
+                        <TechnicianDashboardRequests key={user.uid} user={user} />
                         <AvailabilityToggle user={user} />
                         <section className="account-card">
                           <div className="card-header-row">
@@ -467,7 +443,6 @@ export default function AccountPage({ user, space }: { user: User; space?: "CLIE
                   )}
                 </div>
               )}
->>>>>>> Stashed changes
             </div>
           </div>
         ) : (
