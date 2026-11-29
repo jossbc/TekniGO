@@ -234,6 +234,7 @@ export function formatUnitLabel(unidad: string | null | undefined): string {
     POR_HORA: "por hora",
     POR_SERVICIO: "por servicio",
     POR_DIA: "por día",
+    POR_PROYECTO: "por proyecto",
     POR_METRO: "por metro",
   };
   return map[unidad.toUpperCase()] || unidad.replaceAll("_", " ").toLowerCase();

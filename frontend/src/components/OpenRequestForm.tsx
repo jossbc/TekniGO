@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Eye, Info, Lock, MapPin, ShieldAlert } from "lucide-react";
+import { Calculator, CheckCircle2, Eye, Info, Lock, MapPin, ShieldAlert } from "lucide-react";
 import { Button } from "./ui";
 import { api, errorMessage } from "../lib/api";
 import { formatLempiras, formatUnitLabel } from "../lib/clientRequests";
@@ -14,6 +14,7 @@ import {
   type PublishedOpenRequestResponse,
   type SpecialtyOption,
   type SuggestedRangeResponse,
+  type SuggestedRangeUnitItem,
   type TechnicianCoverageZoneItem,
 } from "../lib/openRequests";
 import {
@@ -68,6 +69,8 @@ export default function OpenRequestForm({
   const [departamento, setDepartamento] = useState("");
   const [customSector, setCustomSector] = useState("");
   const [coverageCatalog, setCoverageCatalog] = useState<TechnicianCoverageZoneItem[]>([]);
+  const [selectedEstimatorUnit, setSelectedEstimatorUnit] = useState("");
+  const [estimatorQuantity, setEstimatorQuantity] = useState("1");
 
   const sector = (sectorPreset === "__OTRO__" ? customSector : sectorPreset).trim();
 
@@ -102,10 +105,68 @@ export default function OpenRequestForm({
     };
   }, [user, initialSpecialties, initialEligibility]);
 
+  const availableRangeUnits = useMemo<SuggestedRangeUnitItem[]>(() => {
+    if (!suggestedRange?.tiene_referencia) return [];
+    if (suggestedRange.unidades && suggestedRange.unidades.length > 0) {
+      return suggestedRange.unidades;
+    }
+    if (
+      suggestedRange.unidad_cobro &&
+      suggestedRange.tarifa_promedio !== null &&
+      suggestedRange.rango_sugerido_min !== null &&
+      suggestedRange.rango_sugerido_max !== null
+    ) {
+      return [
+        {
+          unidad_cobro: suggestedRange.unidad_cobro,
+          tarifa_promedio: suggestedRange.tarifa_promedio,
+          tarifa_minima: suggestedRange.tarifa_minima,
+          tarifa_maxima: suggestedRange.tarifa_maxima,
+          rango_sugerido_min: suggestedRange.rango_sugerido_min,
+          rango_sugerido_max: suggestedRange.rango_sugerido_max,
+          cantidad_servicios: suggestedRange.servicios_comparables,
+          origen_tarifa: suggestedRange.origen_tarifa,
+        },
+      ];
+    }
+    return [];
+  }, [suggestedRange]);
+
+  const activeRangeUnit = useMemo<SuggestedRangeUnitItem | null>(() => {
+    if (availableRangeUnits.length === 0) return null;
+    return (
+      availableRangeUnits.find((item) => item.unidad_cobro === selectedEstimatorUnit) ||
+      availableRangeUnits[0]
+    );
+  }, [availableRangeUnits, selectedEstimatorUnit]);
+
+  const isMultipliableUnit =
+    activeRangeUnit?.unidad_cobro === "POR_HORA" || activeRangeUnit?.unidad_cobro === "POR_DIA";
+
+  const parsedEstimatorQty = useMemo(() => {
+    if (!isMultipliableUnit) return 1;
+    const raw = Number(estimatorQuantity);
+    if (!Number.isFinite(raw) || raw <= 0) return 1;
+    return Math.min(raw, 365);
+  }, [isMultipliableUnit, estimatorQuantity]);
+
+  const estimatedTotal = useMemo(() => {
+    if (!activeRangeUnit) return null;
+    const factor = parsedEstimatorQty;
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      min: round2(activeRangeUnit.rango_sugerido_min * factor),
+      avg: round2(activeRangeUnit.tarifa_promedio * factor),
+      max: round2(activeRangeUnit.rango_sugerido_max * factor),
+    };
+  }, [activeRangeUnit, parsedEstimatorQty]);
+
   useEffect(() => {
     let active = true;
     if (!especialidadId) {
       setSuggestedRange(null);
+      setSelectedEstimatorUnit("");
+      setEstimatorQuantity("1");
       fetchCoverageZonesCatalog(user).then((zones) => {
         if (active) setCoverageCatalog(zones);
       });
@@ -119,6 +180,8 @@ export default function OpenRequestForm({
       .then(([range, zones]) => {
         if (!active) return;
         setSuggestedRange(range);
+        setSelectedEstimatorUnit(range?.unidades?.[0]?.unidad_cobro || range?.unidad_cobro || "");
+        setEstimatorQuantity("1");
         setCoverageCatalog(zones);
       })
       .finally(() => {
@@ -478,32 +541,237 @@ export default function OpenRequestForm({
             </div>
           </div>
 
-          {/* CA-05 y CA-06: Referencia de rango sugerido que no sustituye el monto del cliente */}
+          {/* CA-05 y CA-06: Referencia de rango sugerido y estimador rápido que no sustituye el monto del cliente */}
           {especialidadId && (
-            <div className="open-request-suggested-range" role="status" aria-live="polite">
-              <Info size={16} aria-hidden="true" />
-              <div>
-                <strong>Referencia de tarifas de la categoría</strong>
+            <div
+              className="open-request-suggested-range"
+              role="status"
+              aria-live="polite"
+              style={{
+                background: "#f8fafc",
+                border: "1px solid #cbd5e1",
+                borderRadius: 12,
+                padding: "0.95rem 1.05rem",
+                margin: "0.75rem 0 1rem",
+                display: "flex",
+                gap: "0.75rem",
+                alignItems: "flex-start",
+              }}
+            >
+              <Info size={18} aria-hidden="true" style={{ color: "var(--blue)", flexShrink: 0, marginTop: 2 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong style={{ display: "block", marginBottom: 4, color: "var(--navy)" }}>
+                  Referencia de tarifas y estimador aproximado
+                </strong>
                 {loadingRange ? (
-                  <p>Consultando tarifas promedio de servicios activos en esta especialidad…</p>
-                ) : suggestedRange && suggestedRange.tiene_referencia ? (
-                  <p>
-                    Rango sugerido:{" "}
-                    <strong>
-                      {formatLempiras(suggestedRange.rango_sugerido_min)} –{" "}
-                      {formatLempiras(suggestedRange.rango_sugerido_max)}
-                    </strong>{" "}
-                    (tarifa base promedio {formatLempiras(suggestedRange.tarifa_promedio)}{" "}
-                    {formatUnitLabel(suggestedRange.unidad_cobro)},{" "}
-                    {suggestedRange.origen_tarifa === "CONFIGURADA"
-                      ? "configurada por administración"
-                      : `calculada con ${suggestedRange.servicios_comparables} servicios activos`}).{" "}
-                    {suggestedRange.regla_calculo} El monto ofrecido lo define el cliente.
+                  <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--muted)" }}>
+                    Consultando tarifas promedio de servicios activos en esta especialidad…
                   </p>
+                ) : suggestedRange && suggestedRange.tiene_referencia && activeRangeUnit && estimatedTotal ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+                    <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--muted)" }}>
+                      Referencia calculada por especialidad y unidad de cobro ({suggestedRange.regla_calculo || "Tarifa promedio ± 15%"}). El monto final siempre lo defines tú.
+                    </p>
+
+                    {/* Desglose por cada unidad disponible */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                        gap: "0.55rem",
+                      }}
+                    >
+                      {availableRangeUnits.map((unitItem) => {
+                        const isSelected = unitItem.unidad_cobro === activeRangeUnit.unidad_cobro;
+                        const originLabel =
+                          unitItem.origen_tarifa === "CONFIGURADA"
+                            ? "Tarifa configurada"
+                            : `${unitItem.cantidad_servicios} ${unitItem.cantidad_servicios === 1 ? "servicio activo" : "servicios activos"}`;
+                        return (
+                          <button
+                            key={unitItem.unidad_cobro}
+                            type="button"
+                            onClick={() => {
+                              setSelectedEstimatorUnit(unitItem.unidad_cobro);
+                              setEstimatorQuantity("1");
+                            }}
+                            style={{
+                              textAlign: "left",
+                              padding: "0.65rem 0.75rem",
+                              borderRadius: 10,
+                              cursor: "pointer",
+                              border: isSelected ? "2px solid #2563eb" : "1px solid #cbd5e1",
+                              background: isSelected ? "#eff6ff" : "#ffffff",
+                              color: "var(--navy)",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 2,
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                textTransform: "capitalize",
+                                color: isSelected ? "#1d4ed8" : "#475569",
+                              }}
+                            >
+                              {formatUnitLabel(unitItem.unidad_cobro)}
+                            </span>
+                            <strong style={{ fontSize: "0.94rem" }}>
+                              {formatLempiras(unitItem.rango_sugerido_min)} – {formatLempiras(unitItem.rango_sugerido_max)}
+                            </strong>
+                            <span style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
+                              Prom. {formatLempiras(unitItem.tarifa_promedio)} · {originLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Estimador rápido opcional */}
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 10,
+                        padding: "0.75rem 0.85rem",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "0.6rem",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: "0.65rem",
+                        }}
+                      >
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.86rem", fontWeight: 700 }}>
+                          <Calculator size={15} aria-hidden="true" color="var(--blue)" />
+                          <span>
+                            Estimado {formatUnitLabel(activeRangeUnit.unidad_cobro)}
+                            {isMultipliableUnit && parsedEstimatorQty !== 1
+                              ? ` (× ${parsedEstimatorQty} ${activeRangeUnit.unidad_cobro === "POR_HORA" ? "horas" : "días"})`
+                              : ""}
+                          </span>
+                        </div>
+
+                        {isMultipliableUnit && (
+                          <label
+                            htmlFor="open-req-estimator-qty"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              fontSize: "0.82rem",
+                              fontWeight: 600,
+                              color: "#334155",
+                            }}
+                          >
+                            <span>
+                              {activeRangeUnit.unidad_cobro === "POR_HORA" ? "Horas estimadas:" : "Días estimados:"}
+                            </span>
+                            <input
+                              id="open-req-estimator-qty"
+                              type="number"
+                              min={activeRangeUnit.unidad_cobro === "POR_HORA" ? "0.5" : "1"}
+                              max="365"
+                              step={activeRangeUnit.unidad_cobro === "POR_HORA" ? "0.5" : "1"}
+                              value={estimatorQuantity}
+                              onChange={(event) => setEstimatorQuantity(event.target.value)}
+                              style={{
+                                width: 76,
+                                padding: "4px 8px",
+                                borderRadius: 6,
+                                border: "1px solid #cbd5e1",
+                                fontSize: "0.86rem",
+                                fontWeight: 600,
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: "0.6rem",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.9rem" }}>
+                          Rango sugerido:{" "}
+                          <strong style={{ color: "var(--navy)" }}>
+                            {formatLempiras(estimatedTotal.min)} – {formatLempiras(estimatedTotal.max)}
+                          </strong>{" "}
+                          <span style={{ color: "var(--muted)", fontSize: "0.84rem" }}>
+                            (promedio {formatLempiras(estimatedTotal.avg)})
+                          </span>
+                        </div>
+
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                          <button
+                            type="button"
+                            onClick={() => setPresupuesto(estimatedTotal.avg.toFixed(2))}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: 8,
+                              border: "1px solid #2563eb",
+                              background: "#2563eb",
+                              color: "#ffffff",
+                              fontSize: "0.8rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            Usar aproximado ({formatLempiras(estimatedTotal.avg)})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPresupuesto(estimatedTotal.min.toFixed(2))}
+                            style={{
+                              padding: "5px 9px",
+                              borderRadius: 8,
+                              border: "1px solid #cbd5e1",
+                              background: "#f8fafc",
+                              color: "#334155",
+                              fontSize: "0.78rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            Mín. {formatLempiras(estimatedTotal.min)}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPresupuesto(estimatedTotal.max.toFixed(2))}
+                            style={{
+                              padding: "5px 9px",
+                              borderRadius: 8,
+                              border: "1px solid #cbd5e1",
+                              background: "#f8fafc",
+                              color: "#334155",
+                              fontSize: "0.78rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            Máx. {formatLempiras(estimatedTotal.max)}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 ) : (
-                  <p>
+                  <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--muted)" }}>
                     {suggestedRange?.mensaje ||
-                      "Aún no hay suficientes tarifas comparables registradas en esta especialidad para sugerir un rango. Puedes definir libremente el monto que deseas ofrecer."}
+                      "Aún no hay suficientes tarifas comparables registradas en esta especialidad (servicios activos de técnicos o tarifas sugeridas por administración) para mostrar un rango. Puedes definir libremente el monto que deseas ofrecer."}
                   </p>
                 )}
               </div>
