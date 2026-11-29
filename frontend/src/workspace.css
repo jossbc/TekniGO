@@ -703,6 +703,8 @@ body {
 /* Cobros en efectivo compactos y ledger */
 .cash-segmented {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 4px;
   padding: 4px;
   border-radius: 9px;
@@ -930,6 +932,9 @@ body {
   }
 }
 @media (max-width: 760px) {
+  .header--authenticated {
+    padding: 6px 14px;
+  }
   .workspace-profile-card {
     padding: 18px;
   }
@@ -943,9 +948,29 @@ body {
   .wallet-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .cash-segmented {
+    width: 100%;
+  }
+  .cash-segmented-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
 }
 @media (max-width: 480px) {
+  .header--authenticated .brand-logo--full {
+    width: 112px;
+  }
+  .account-card {
+    padding: 16px;
+  }
+  .card-header-row {
+    margin: -16px -16px 14px;
+    padding: 14px 16px;
+  }
   .wallet-kpi-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .request-actions-bar .button {
+    flex: 1 1 auto;
   }
 }
