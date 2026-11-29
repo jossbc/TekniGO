@@ -670,6 +670,7 @@ export default function TechnicianOpportunitiesManager({
                       <FileText size={15} />
                       Ver detalle
                     </Button>
+                  {!item.mi_propuesta && (
                     <Button
                       type="button"
                       className="button-outline"
@@ -680,6 +681,7 @@ export default function TechnicianOpportunitiesManager({
                       <EyeOff size={15} />
                       {discardingId === item.id ? "Descartando…" : "Descartar"}
                     </Button>
+                  )}
                   </div>
                 </div>
               </article>
@@ -870,25 +872,27 @@ export default function TechnicianOpportunitiesManager({
                       </>
                     )}
 
-                    <div className="client-request-action-row">
-                      <div>
-                        <strong>Descartar de mi listado</strong>
-                        <p>
-                          Oculta esta publicación de tu bandeja personal sin cancelarla ni afectar a otros
-                          técnicos.
-                        </p>
+                    {!detail.mi_propuesta && (
+                      <div className="client-request-action-row">
+                        <div>
+                          <strong>Descartar de mi listado</strong>
+                          <p>
+                            Oculta esta publicación de tu bandeja personal sin cancelarla ni afectar a otros
+                            técnicos.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          className="button-outline"
+                          style={{ width: "auto" }}
+                          disabled={discardingId === detail.id || acceptingBudgetId === detail.id}
+                          onClick={() => handleDiscard(detail.id, true)}
+                        >
+                          <EyeOff size={15} />
+                          {discardingId === detail.id ? "Descartando…" : "Descartar publicación"}
+                        </Button>
                       </div>
-                      <Button
-                        type="button"
-                        className="button-outline"
-                        style={{ width: "auto" }}
-                        disabled={discardingId === detail.id || acceptingBudgetId === detail.id}
-                        onClick={() => handleDiscard(detail.id, true)}
-                      >
-                        <EyeOff size={15} />
-                        {discardingId === detail.id ? "Descartando…" : "Descartar publicación"}
-                      </Button>
-                    </div>
+                    )}
                   </div>
                 </section>
               )}

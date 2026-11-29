@@ -206,6 +206,26 @@ export default function TechnicianVerificationForm({ user, initialStatus = 'NO_V
     if (field === 'antecedentesPenales') setAntecedentesPenales(file)
   }
 
+  function clearFile(
+    field: 'dniFrontal' | 'dniReverso' | 'antecedentesPoliciales' | 'antecedentesPenales'
+  ) {
+    setFormError('')
+    setFieldErrors((prev) => ({ ...prev, [field]: undefined }))
+    if (field === 'dniFrontal') {
+      setDniFrontal(null)
+      if (frontalInputRef.current) frontalInputRef.current.value = ''
+    } else if (field === 'dniReverso') {
+      setDniReverso(null)
+      if (reversoInputRef.current) reversoInputRef.current.value = ''
+    } else if (field === 'antecedentesPoliciales') {
+      setAntecedentesPoliciales(null)
+      if (policialesInputRef.current) policialesInputRef.current.value = ''
+    } else {
+      setAntecedentesPenales(null)
+      if (penalesInputRef.current) penalesInputRef.current.value = ''
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (busy) return
@@ -376,191 +396,505 @@ export default function TechnicianVerificationForm({ user, initialStatus = 'NO_V
       {/* Formulario activo (si está pendiente, no verificado o rechazado) */}
       {(status === 'NO_VERIFICADO' || status === 'PENDIENTE' || status === 'RECHAZADO' || (status === 'EN_REVISION' && incompleteDossier)) && (
         <form onSubmit={handleSubmit} noValidate>
-          {identityApproved && <p className="success-alert" role="status">Tu DNI y selfie ya están aprobados. Se conservarán; completa únicamente los antecedentes pendientes.</p>}
-          {!identityApproved && <>
-          {/* SECCIÓN 1: DNI (CA-01) */}
-          <div style={{ marginBottom: '2rem' }}>
-            <h3 style={{ fontSize: '1.2rem', margin: '0 0 0.5rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CreditCard size={20} color="var(--blue)" /> 1. Documento Nacional de Identificación (DNI)
-            </h3>
-            <p style={{ color: 'var(--muted)', fontSize: '0.9rem', margin: '0 0 1rem' }}>
-              Sube fotos claras o archivos PDF de tu DNI por ambos lados. Máximo 5 MB por archivo.
-            </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
-              {/* DNI Frontal */}
-              <div style={{ border: '1px solid #dce2eb', borderRadius: 12, padding: '1rem', background: '#fff' }}>
-                <span style={{ fontWeight: 600, display: 'block', marginBottom: 8 }}>DNI (Frente / Frontal) *</span>
-                {hasExistingDniFrontal && !dniFrontal ? (
-                  <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={16} /> Documento cargado previamente</span>
-                    <button type="button" onClick={() => frontalInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>Cambiar</button>
-                  </div>
-                ) : null}
-
-                <input
-                  ref={frontalInputRef}
-                  type="file"
-                  accept={ACCEPTED_FORMATS}
-                  style={{ display: hasExistingDniFrontal && !dniFrontal ? 'none' : 'block', width: '100%' }}
-                  onChange={(e) => handleFileChange('dniFrontal', 'El DNI frontal', e)}
-                />
-                {frontalPreview && (
-                  <img src={frontalPreview} alt="DNI Frontal" style={{ width: '100%', maxHeight: 150, objectFit: 'contain', borderRadius: 8, marginTop: 8, border: '1px solid #e5e7eb' }} />
-                )}
-                {fieldErrors.dniFrontal && <p style={{ color: '#dc2626', fontSize: '0.8rem', margin: '6px 0 0' }}>{fieldErrors.dniFrontal}</p>}
-              </div>
-
-              {/* DNI Reverso */}
-              <div style={{ border: '1px solid #dce2eb', borderRadius: 12, padding: '1rem', background: '#fff' }}>
-                <span style={{ fontWeight: 600, display: 'block', marginBottom: 8 }}>DNI (Reverso / Atrás) *</span>
-                {hasExistingDniReverso && !dniReverso ? (
-                  <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={16} /> Documento cargado previamente</span>
-                    <button type="button" onClick={() => reversoInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>Cambiar</button>
-                  </div>
-                ) : null}
-
-                <input
-                  ref={reversoInputRef}
-                  type="file"
-                  accept={ACCEPTED_FORMATS}
-                  style={{ display: hasExistingDniReverso && !dniReverso ? 'none' : 'block', width: '100%' }}
-                  onChange={(e) => handleFileChange('dniReverso', 'El DNI reverso', e)}
-                />
-                {reversoPreview && (
-                  <img src={reversoPreview} alt="DNI Reverso" style={{ width: '100%', maxHeight: 150, objectFit: 'contain', borderRadius: 8, marginTop: 8, border: '1px solid #e5e7eb' }} />
-                )}
-                {fieldErrors.dniReverso && <p style={{ color: '#dc2626', fontSize: '0.8rem', margin: '6px 0 0' }}>{fieldErrors.dniReverso}</p>}
-              </div>
-            </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              padding: '0.85rem 1rem',
+              borderRadius: 12,
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              color: '#1e3a8a',
+              fontSize: '0.9rem',
+              marginBottom: '1.25rem',
+            }}
+          >
+            <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 2, color: '#2563eb' }} />
+            <span>
+              Formatos permitidos: JPG, PNG, WEBP o PDF. Tamaño máximo: 5 MB por archivo. Tus archivos se almacenan
+              cifrados y privados; solo administración puede revisarlos.
+            </span>
           </div>
 
-          {/* SECCIÓN 2: BIOMETRÍA / SELFIE (CA-02) */}
-          <div style={{ marginBottom: '2rem' }}>
-            <h3 style={{ fontSize: '1.2rem', margin: '0 0 0.5rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={20} color="var(--blue)" /> 2. Foto selfie en vivo
-            </h3>
-            <p style={{ color: 'var(--muted)', fontSize: '0.9rem', margin: '0 0 1rem' }}>
-              Tómate una foto en vivo desde tu cámara para comparar con tu DNI. No se admiten fotos prediseñadas o de archivo.
+          {identityApproved && (
+            <p className="success-alert" role="status">
+              Tu DNI y selfie ya están aprobados. Se conservarán; completa únicamente los antecedentes pendientes.
             </p>
-            {hasExistingSelfie && !selfie ? (
-              <div style={{ padding: '12px 16px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CheckCircle2 size={18} /> Selfie verificada/cargada previamente</span>
-              </div>
-            ) : (
-              <SelfieCameraCapture
-                value={selfie}
-                error={fieldErrors.selfie}
-                onCapture={(file, err) => {
-                  setSelfie(file)
-                  setFieldErrors((prev) => ({ ...prev, selfie: err }))
+          )}
+
+          {!identityApproved && (
+            <>
+              {/* 1 y 2: DNI Frontal y Reverso con el mismo diseño del cliente */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                  gap: '1rem',
+                  marginBottom: '1rem',
                 }}
-              />
-            )}
-          </div>
+              >
+                {/* 1. Fotografía del DNI (frente) */}
+                {(() => {
+                  const selected = Boolean(dniFrontal)
+                  return (
+                    <div
+                      style={{
+                        border: `1.5px ${selected ? 'solid #2563eb' : 'dashed #cbd5e1'}`,
+                        borderRadius: 14,
+                        padding: '1.25rem 1.35rem',
+                        background: selected ? '#eff6ff' : '#f6f8fc',
+                        transition: 'border-color 0.2s, background-color 0.2s',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 10,
+                              background: selected ? '#2563eb' : '#fde8d7',
+                              color: selected ? '#ffffff' : '#ea580c',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <CreditCard size={18} />
+                          </span>
+                          <div>
+                            <label htmlFor="tech-dni-frontal" style={{ display: 'block', fontWeight: 700, color: 'var(--ink)', cursor: 'pointer' }}>
+                              1. Fotografía del DNI (frente)
+                            </label>
+                            <small style={{ color: 'var(--muted)' }}>Lado donde aparece tu foto y nombre.</small>
+                          </div>
+                        </div>
 
-          </>}
-          {/* SECCIÓN 3: ANTECEDENTES POLICIALES Y PENALES (CA-03, ST-04) */}
-          <div style={{ marginBottom: '2.5rem' }}>
-            <h3 style={{ fontSize: '1.2rem', margin: '0 0 0.5rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <FileCheck size={20} color="var(--blue)" /> 3. Antecedentes Policiales y Penales
-            </h3>
-            <p style={{ color: 'var(--muted)', fontSize: '0.9rem', margin: '0 0 1rem' }}>
-              Adjunta las constancias emitidas por la DPI y el Poder Judicial de Honduras, e indica su fecha de emisión para validar su vigencia.
-            </p>
+                        {selected && (
+                          <Button
+                            type="button"
+                            className="button-outline"
+                            style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.85rem', color: '#b91c1c', borderColor: '#fecaca' }}
+                            onClick={() => clearFile('dniFrontal')}
+                          >
+                            <X size={14} /> Cancelar
+                          </Button>
+                        )}
+                      </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
-              {/* Antecedentes Policiales */}
-              <div style={{ border: '1px solid #dce2eb', borderRadius: 12, padding: '1rem', background: '#fff' }}>
-                <span style={{ fontWeight: 600, display: 'block', marginBottom: 6 }}>Antecedentes Policiales (DPI) *</span>
-                {hasExistingPoliciales && !antecedentesPoliciales ? (
-                  <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', marginBottom: 10 }}>
-                    <CheckCircle2 size={16} style={{ display: 'inline', marginRight: 4 }} /> Constancia policial cargada previa
-                  </div>
-                ) : null}
+                      {hasExistingDniFrontal && !dniFrontal && (
+                        <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={16} /> Documento cargado previamente</span>
+                          <button type="button" onClick={() => frontalInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>Cambiar</button>
+                        </div>
+                      )}
 
-                <input
-                  ref={policialesInputRef}
-                  type="file"
-                  accept={ACCEPTED_FORMATS}
-                  style={{ display: 'none' }}
-                  onChange={(e) => handleFileChange('antecedentesPoliciales', 'Los antecedentes policiales', e)}
-                />
-                {!antecedentesPoliciales ? (
-                  <Button type="button" className="button-outline" onClick={() => policialesInputRef.current?.click()} style={{ width: '100%', marginBottom: 10 }}>
-                    <Upload size={16} /> {hasExistingPoliciales ? 'Reemplazar constancia policial' : 'Adjuntar constancia policial'}
-                  </Button>
-                ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: '#f8fafc', borderRadius: 8, marginBottom: 10 }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, overflowWrap: 'anywhere' }}>{antecedentesPoliciales.name} ({formatSize(antecedentesPoliciales.size)})</span>
-                    <button type="button" onClick={() => setAntecedentesPoliciales(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#dc2626' }}>
-                      <X size={16} />
-                    </button>
-                  </div>
-                )}
-                {fieldErrors.antecedentesPoliciales && <p style={{ color: '#dc2626', fontSize: '0.8rem', margin: '0 0 8px' }}>{fieldErrors.antecedentesPoliciales}</p>}
+                      <input
+                        id="tech-dni-frontal"
+                        ref={frontalInputRef}
+                        type="file"
+                        accept={ACCEPTED_FORMATS}
+                        style={{ display: hasExistingDniFrontal && !dniFrontal ? 'none' : 'block', width: '100%', fontSize: '0.92rem' }}
+                        onChange={(e) => handleFileChange('dniFrontal', 'El DNI frontal', e)}
+                      />
 
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>
-                  Fecha de emisión declarada *
-                </label>
-                <input
-                  type="date"
-                  value={fechaPoliciales}
-                  onChange={(e) => { setFechaPoliciales(e.target.value); setFieldErrors((prev) => ({ ...prev, fechaPoliciales: undefined })) }}
-                  style={{ width: '100%', minHeight: 42, padding: '6px 10px', borderRadius: 8, border: '1px solid #dce2eb', fontSize: '0.9rem' }}
-                />
-                {fieldErrors.fechaPoliciales && <p style={{ color: '#dc2626', fontSize: '0.8rem', margin: '4px 0 0' }}>{fieldErrors.fechaPoliciales}</p>}
+                      {dniFrontal && (
+                        <div
+                          style={{
+                            marginTop: 10,
+                            padding: '0.6rem 0.85rem',
+                            borderRadius: 10,
+                            background: '#ffffff',
+                            border: '1px solid #bfdbfe',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                          }}
+                        >
+                          {frontalPreview ? (
+                            <img
+                              src={frontalPreview}
+                              alt="DNI Frontal"
+                              style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 8, border: '1px solid #93c5fd', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <FileText size={22} color="#2563eb" style={{ flexShrink: 0 }} />
+                          )}
+                          <small style={{ color: '#1d4ed8', fontWeight: 600, overflowWrap: 'anywhere' }}>
+                            <Upload size={13} style={{ verticalAlign: 'middle' }} /> {dniFrontal.name} ({formatSize(dniFrontal.size)})
+                          </small>
+                        </div>
+                      )}
+
+                      {fieldErrors.dniFrontal && (
+                        <p role="alert" style={{ color: '#b91c1c', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6, margin: '8px 0 0' }}>
+                          <CircleAlert size={15} /> {fieldErrors.dniFrontal}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })()}
+
+                {/* 2. Fotografía del DNI (reverso) */}
+                {(() => {
+                  const selected = Boolean(dniReverso)
+                  return (
+                    <div
+                      style={{
+                        border: `1.5px ${selected ? 'solid #2563eb' : 'dashed #cbd5e1'}`,
+                        borderRadius: 14,
+                        padding: '1.25rem 1.35rem',
+                        background: selected ? '#eff6ff' : '#f6f8fc',
+                        transition: 'border-color 0.2s, background-color 0.2s',
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 10,
+                              background: selected ? '#2563eb' : '#fde8d7',
+                              color: selected ? '#ffffff' : '#ea580c',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <CreditCard size={18} />
+                          </span>
+                          <div>
+                            <label htmlFor="tech-dni-reverso" style={{ display: 'block', fontWeight: 700, color: 'var(--ink)', cursor: 'pointer' }}>
+                              2. Fotografía del DNI (reverso)
+                            </label>
+                            <small style={{ color: 'var(--muted)' }}>Lado posterior legible y sin reflejos.</small>
+                          </div>
+                        </div>
+
+                        {selected && (
+                          <Button
+                            type="button"
+                            className="button-outline"
+                            style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.85rem', color: '#b91c1c', borderColor: '#fecaca' }}
+                            onClick={() => clearFile('dniReverso')}
+                          >
+                            <X size={14} /> Cancelar
+                          </Button>
+                        )}
+                      </div>
+
+                      {hasExistingDniReverso && !dniReverso && (
+                        <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={16} /> Documento cargado previamente</span>
+                          <button type="button" onClick={() => reversoInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>Cambiar</button>
+                        </div>
+                      )}
+
+                      <input
+                        id="tech-dni-reverso"
+                        ref={reversoInputRef}
+                        type="file"
+                        accept={ACCEPTED_FORMATS}
+                        style={{ display: hasExistingDniReverso && !dniReverso ? 'none' : 'block', width: '100%', fontSize: '0.92rem' }}
+                        onChange={(e) => handleFileChange('dniReverso', 'El DNI reverso', e)}
+                      />
+
+                      {dniReverso && (
+                        <div
+                          style={{
+                            marginTop: 10,
+                            padding: '0.6rem 0.85rem',
+                            borderRadius: 10,
+                            background: '#ffffff',
+                            border: '1px solid #bfdbfe',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                          }}
+                        >
+                          {reversoPreview ? (
+                            <img
+                              src={reversoPreview}
+                              alt="DNI Reverso"
+                              style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 8, border: '1px solid #93c5fd', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <FileText size={22} color="#2563eb" style={{ flexShrink: 0 }} />
+                          )}
+                          <small style={{ color: '#1d4ed8', fontWeight: 600, overflowWrap: 'anywhere' }}>
+                            <Upload size={13} style={{ verticalAlign: 'middle' }} /> {dniReverso.name} ({formatSize(dniReverso.size)})
+                          </small>
+                        </div>
+                      )}
+
+                      {fieldErrors.dniReverso && (
+                        <p role="alert" style={{ color: '#b91c1c', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6, margin: '8px 0 0' }}>
+                          <CircleAlert size={15} /> {fieldErrors.dniReverso}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })()}
               </div>
 
-              {/* Antecedentes Penales */}
-              <div style={{ border: '1px solid #dce2eb', borderRadius: 12, padding: '1rem', background: '#fff' }}>
-                <span style={{ fontWeight: 600, display: 'block', marginBottom: 6 }}>Antecedentes Penales (Poder Judicial) *</span>
-                {hasExistingPenales && !antecedentesPenales ? (
-                  <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', marginBottom: 10 }}>
-                    <CheckCircle2 size={16} style={{ display: 'inline', marginRight: 4 }} /> Constancia penal cargada previa
+              {/* 3. Selfie en tiempo real */}
+              <div style={{ marginBottom: '1rem' }}>
+                {hasExistingSelfie && !selfie ? (
+                  <div style={{ padding: '12px 16px', background: '#f0fdf4', borderRadius: 14, border: '1px solid #86efac', color: '#166534', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CheckCircle2 size={18} /> Selfie verificada/cargada previamente</span>
                   </div>
-                ) : null}
-
-                <input
-                  ref={penalesInputRef}
-                  type="file"
-                  accept={ACCEPTED_FORMATS}
-                  style={{ display: 'none' }}
-                  onChange={(e) => handleFileChange('antecedentesPenales', 'Los antecedentes penales', e)}
-                />
-                {!antecedentesPenales ? (
-                  <Button type="button" className="button-outline" onClick={() => penalesInputRef.current?.click()} style={{ width: '100%', marginBottom: 10 }}>
-                    <Upload size={16} /> {hasExistingPenales ? 'Reemplazar constancia penal' : 'Adjuntar constancia penal'}
-                  </Button>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: '#f8fafc', borderRadius: 8, marginBottom: 10 }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, overflowWrap: 'anywhere' }}>{antecedentesPenales.name} ({formatSize(antecedentesPenales.size)})</span>
-                    <button type="button" onClick={() => setAntecedentesPenales(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#dc2626' }}>
-                      <X size={16} />
-                    </button>
-                  </div>
+                  <SelfieCameraCapture
+                    value={selfie}
+                    error={fieldErrors.selfie}
+                    onCapture={(file, err) => {
+                      setSelfie(file)
+                      setFieldErrors((prev) => ({ ...prev, selfie: err }))
+                    }}
+                  />
                 )}
-                {fieldErrors.antecedentesPenales && <p style={{ color: '#dc2626', fontSize: '0.8rem', margin: '0 0 8px' }}>{fieldErrors.antecedentesPenales}</p>}
-
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', marginBottom: 4 }}>
-                  Fecha de emisión declarada *
-                </label>
-                <input
-                  type="date"
-                  value={fechaPenales}
-                  onChange={(e) => { setFechaPenales(e.target.value); setFieldErrors((prev) => ({ ...prev, fechaPenales: undefined })) }}
-                  style={{ width: '100%', minHeight: 42, padding: '6px 10px', borderRadius: 8, border: '1px solid #dce2eb', fontSize: '0.9rem' }}
-                />
-                {fieldErrors.fechaPenales && <p style={{ color: '#dc2626', fontSize: '0.8rem', margin: '4px 0 0' }}>{fieldErrors.fechaPenales}</p>}
               </div>
-            </div>
+            </>
+          )}
+
+          {/* 4 y 5: Antecedentes Policiales y Penales con el mismo estilo de tarjeta */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+              gap: '1rem',
+              marginBottom: '1.5rem',
+            }}
+          >
+            {/* 4. Antecedentes Policiales */}
+            {(() => {
+              const selected = Boolean(antecedentesPoliciales)
+              return (
+                <div
+                  style={{
+                    border: `1.5px ${selected ? 'solid #2563eb' : 'dashed #cbd5e1'}`,
+                    borderRadius: 14,
+                    padding: '1.25rem 1.35rem',
+                    background: selected ? '#eff6ff' : '#f6f8fc',
+                    transition: 'border-color 0.2s, background-color 0.2s',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 10,
+                          background: selected ? '#2563eb' : '#fde8d7',
+                          color: selected ? '#ffffff' : '#ea580c',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <FileCheck size={18} />
+                      </span>
+                      <div>
+                        <label htmlFor="tech-ant-policiales" style={{ display: 'block', fontWeight: 700, color: 'var(--ink)', cursor: 'pointer' }}>
+                          4. Antecedentes policiales (DPI)
+                        </label>
+                        <small style={{ color: 'var(--muted)' }}>Constancia vigente emitida por la DPI.</small>
+                      </div>
+                    </div>
+
+                    {selected && (
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.85rem', color: '#b91c1c', borderColor: '#fecaca' }}
+                        onClick={() => clearFile('antecedentesPoliciales')}
+                      >
+                        <X size={14} /> Cancelar
+                      </Button>
+                    )}
+                  </div>
+
+                  {hasExistingPoliciales && !antecedentesPoliciales && (
+                    <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={16} /> Constancia policial cargada previa</span>
+                      <button type="button" onClick={() => policialesInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>Cambiar</button>
+                    </div>
+                  )}
+
+                  <input
+                    id="tech-ant-policiales"
+                    ref={policialesInputRef}
+                    type="file"
+                    accept={ACCEPTED_FORMATS}
+                    style={{ display: hasExistingPoliciales && !antecedentesPoliciales ? 'none' : 'block', width: '100%', fontSize: '0.92rem' }}
+                    onChange={(e) => handleFileChange('antecedentesPoliciales', 'Los antecedentes policiales', e)}
+                  />
+
+                  {antecedentesPoliciales && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 10,
+                        background: '#ffffff',
+                        border: '1px solid #bfdbfe',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                      }}
+                    >
+                      <FileText size={20} color="#2563eb" style={{ flexShrink: 0 }} />
+                      <small style={{ color: '#1d4ed8', fontWeight: 600, overflowWrap: 'anywhere' }}>
+                        <Upload size={13} style={{ verticalAlign: 'middle' }} /> {antecedentesPoliciales.name} ({formatSize(antecedentesPoliciales.size)})
+                      </small>
+                    </div>
+                  )}
+
+                  {fieldErrors.antecedentesPoliciales && (
+                    <p role="alert" style={{ color: '#b91c1c', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6, margin: '8px 0 0' }}>
+                      <CircleAlert size={15} /> {fieldErrors.antecedentesPoliciales}
+                    </p>
+                  )}
+
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', margin: '12px 0 4px' }}>
+                    Fecha de emisión declarada *
+                  </label>
+                  <input
+                    type="date"
+                    value={fechaPoliciales}
+                    onChange={(e) => { setFechaPoliciales(e.target.value); setFieldErrors((prev) => ({ ...prev, fechaPoliciales: undefined })) }}
+                    style={{ width: '100%', minHeight: 42, padding: '6px 10px', borderRadius: 8, border: '1px solid #dce2eb', fontSize: '0.9rem', background: '#fff' }}
+                  />
+                  {fieldErrors.fechaPoliciales && (
+                    <p role="alert" style={{ color: '#b91c1c', fontWeight: 600, fontSize: '0.8rem', margin: '4px 0 0' }}>
+                      {fieldErrors.fechaPoliciales}
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
+
+            {/* 5. Antecedentes Penales */}
+            {(() => {
+              const selected = Boolean(antecedentesPenales)
+              return (
+                <div
+                  style={{
+                    border: `1.5px ${selected ? 'solid #2563eb' : 'dashed #cbd5e1'}`,
+                    borderRadius: 14,
+                    padding: '1.25rem 1.35rem',
+                    background: selected ? '#eff6ff' : '#f6f8fc',
+                    transition: 'border-color 0.2s, background-color 0.2s',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 10,
+                          background: selected ? '#2563eb' : '#fde8d7',
+                          color: selected ? '#ffffff' : '#ea580c',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <FileCheck size={18} />
+                      </span>
+                      <div>
+                        <label htmlFor="tech-ant-penales" style={{ display: 'block', fontWeight: 700, color: 'var(--ink)', cursor: 'pointer' }}>
+                          5. Antecedentes penales (Poder Judicial)
+                        </label>
+                        <small style={{ color: 'var(--muted)' }}>Constancia vigente del Poder Judicial.</small>
+                      </div>
+                    </div>
+
+                    {selected && (
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.85rem', color: '#b91c1c', borderColor: '#fecaca' }}
+                        onClick={() => clearFile('antecedentesPenales')}
+                      >
+                        <X size={14} /> Cancelar
+                      </Button>
+                    )}
+                  </div>
+
+                  {hasExistingPenales && !antecedentesPenales && (
+                    <div style={{ padding: '8px 10px', background: '#f0fdf4', borderRadius: 8, border: '1px solid #86efac', color: '#166534', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={16} /> Constancia penal cargada previa</span>
+                      <button type="button" onClick={() => penalesInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>Cambiar</button>
+                    </div>
+                  )}
+
+                  <input
+                    id="tech-ant-penales"
+                    ref={penalesInputRef}
+                    type="file"
+                    accept={ACCEPTED_FORMATS}
+                    style={{ display: hasExistingPenales && !antecedentesPenales ? 'none' : 'block', width: '100%', fontSize: '0.92rem' }}
+                    onChange={(e) => handleFileChange('antecedentesPenales', 'Los antecedentes penales', e)}
+                  />
+
+                  {antecedentesPenales && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: 10,
+                        background: '#ffffff',
+                        border: '1px solid #bfdbfe',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                      }}
+                    >
+                      <FileText size={20} color="#2563eb" style={{ flexShrink: 0 }} />
+                      <small style={{ color: '#1d4ed8', fontWeight: 600, overflowWrap: 'anywhere' }}>
+                        <Upload size={13} style={{ verticalAlign: 'middle' }} /> {antecedentesPenales.name} ({formatSize(antecedentesPenales.size)})
+                      </small>
+                    </div>
+                  )}
+
+                  {fieldErrors.antecedentesPenales && (
+                    <p role="alert" style={{ color: '#b91c1c', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6, margin: '8px 0 0' }}>
+                      <CircleAlert size={15} /> {fieldErrors.antecedentesPenales}
+                    </p>
+                  )}
+
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', margin: '12px 0 4px' }}>
+                    Fecha de emisión declarada *
+                  </label>
+                  <input
+                    type="date"
+                    value={fechaPenales}
+                    onChange={(e) => { setFechaPenales(e.target.value); setFieldErrors((prev) => ({ ...prev, fechaPenales: undefined })) }}
+                    style={{ width: '100%', minHeight: 42, padding: '6px 10px', borderRadius: 8, border: '1px solid #dce2eb', fontSize: '0.9rem', background: '#fff' }}
+                  />
+                  {fieldErrors.fechaPenales && (
+                    <p role="alert" style={{ color: '#b91c1c', fontWeight: 600, fontSize: '0.8rem', margin: '4px 0 0' }}>
+                      {fieldErrors.fechaPenales}
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
           </div>
 
-          {/* Botón de envío */}
-          <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-            <Button type="submit" disabled={busy} style={{ width: 'auto', minWidth: 260 }}>
-              {busy ? 'Enviando solicitud…' : 'Enviar solicitud de verificación'}
+          {/* Botón de envío alineado a la derecha como en la vista del cliente */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button type="submit" disabled={busy} style={{ width: 'auto', minWidth: 240 }}>
+              {busy ? 'Enviando solicitud…' : 'Enviar para verificación'}
             </Button>
           </div>
         </form>

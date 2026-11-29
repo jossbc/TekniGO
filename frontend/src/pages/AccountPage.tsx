@@ -32,6 +32,8 @@ import TechnicianSettlementCard from "../components/TechnicianSettlementCard";
 import TechnicianPayoutCard from "../components/TechnicianPayoutCard";
 import CashCollectionsCard from "../components/CashCollectionsCard";
 import TechnicianDashboardRequests from "../components/TechnicianDashboardRequests";
+import MyFaultsBanner from "../components/MyFaultsBanner";
+import AccountSuspensionBanner from "../components/AccountSuspensionBanner";
 
 type TechTab = "operacion" | "billetera" | "finanzas";
 
@@ -278,6 +280,7 @@ export default function AccountPage({ user, space }: { user: User; space?: "CLIE
                 </div>
               )}
               <AccountStatus state={state} retry={retry} />
+              <AccountSuspensionBanner user={user} />
               {registrationPending && (
                 <section className="account-card">
                   <div className="card-header-row">
@@ -316,6 +319,7 @@ export default function AccountPage({ user, space }: { user: User; space?: "CLIE
               )}
               <EmailVerification user={user} hideWhenVerified />
               <PhoneVerification user={user} hideWhenVerified />
+              <MyFaultsBanner user={user} />
 
               {(profile.estado_identidad !== "VERIFICADO" || profile.roles.includes("TECNICO")) && (
                 <div className="account-grid">

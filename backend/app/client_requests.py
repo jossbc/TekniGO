@@ -450,7 +450,14 @@ def get_client_request_detail(
     }
     from app.service_reception import get_service_reception_tracking
     summary["linea_tiempo"] = request_timeline(db, record)
-    summary["acciones_permitidas"] = [] if summary["incidencia_abierta"] else client_actions(record)
+    finalizado_pendiente = bool(
+        getattr(record, "pendiente_recepcion", False)
+        or getattr(record, "finalizacion_reportada_en", None)
+        or (record.seguimiento_recepcion or {}).get("finalizacion_reportada")
+    )
+    summary["acciones_permitidas"] = (
+        [] if (summary["incidencia_abierta"] or finalizado_pendiente) else client_actions(record)
+    )
     summary["seguimiento_recepcion"] = get_service_reception_tracking(str(record.id), record=record)
     proposal_model = getattr(models, "OpenRequestProposal", None)
     from app.service_completion import get_completion_events

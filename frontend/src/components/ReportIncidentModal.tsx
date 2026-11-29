@@ -70,23 +70,92 @@ export default function ReportIncidentModal({
     }
   }
 
-    function handleFileSelected(e: ChangeEvent<HTMLInputElement>) {
-    if (!e.target.files) return;
-    const fileList = Array.from(e.target.files);
-    fileList.forEach((file) => {
-      if (file.type.startsWith("image/")) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string") {
-            setArchivos((prev) => Array.from(new Set([...prev, reader.result as string])));
-          }
-        };
-        reader.readAsDataURL(file);
-      } else {
-        setArchivos((prev) => Array.from(new Set([...prev, file.name])));
+  function getEvidenceLabel(ev: string): string {
+    if (!ev.startsWith("data:")) return ev;
+    const nameMatch = ev.match(/^data:[^;]+;name=([^;]+);base64,/);
+    if (nameMatch) {
+      try {
+        return decodeURIComponent(nameMatch[1]);
+      } catch {
+        return nameMatch[1];
       }
+    }
+    if (ev.startsWith("data:image/")) return "Imagen adjunta";
+    if (ev.startsWith("data:application/pdf")) return "Documento PDF adjunto";
+    return "Archivo adjunto";
+  }
+
+  function fileToDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("No se pudo leer el archivo."));
+      };
+      reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
+      reader.readAsDataURL(file);
     });
+  }
+
+  function compressImageToDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const MAX_DIM = 1400;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          fileToDataUrl(file).then(resolve, reject);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const outMime = file.type === "image/webp" ? "image/webp" : "image/jpeg";
+        resolve(canvas.toDataURL(outMime, 0.8));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        fileToDataUrl(file).then(resolve, reject);
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  async function handleFileSelected(e: ChangeEvent<HTMLInputElement>) {
+    if (!e.target.files) return;
+    const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+    const fileList = Array.from(e.target.files);
     e.target.value = "";
+
+    for (const file of fileList) {
+      if (file.size > MAX_BYTES) {
+        setError(`El archivo "${file.name}" supera el tamaño máximo permitido de 5 MB.`);
+        continue;
+      }
+      try {
+        const rawDataUrl = file.type.startsWith("image/")
+          ? await compressImageToDataUrl(file)
+          : await fileToDataUrl(file);
+        const safeName = encodeURIComponent(file.name);
+        const withName = rawDataUrl.replace(
+          /^data:([^;]*);base64,/,
+          (_, mime) => `data:${mime || file.type || "application/octet-stream"};name=${safeName};base64,`,
+        );
+        setError("");
+        setArchivos((prev) => Array.from(new Set([...prev, withName])));
+      } catch {
+        setError(`No se pudo procesar el archivo "${file.name}".`);
+      }
+    }
   }
 
   function handleAddTextEvidence() {
@@ -137,6 +206,7 @@ export default function ReportIncidentModal({
       aria-labelledby={titleId}
       aria-modal="true"
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}
@@ -284,13 +354,13 @@ export default function ReportIncidentModal({
                     fontSize: "13px",
                   }}
                 >
-                  <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <FileText size={14} color="#2563eb" /> {archivo}
+                  <span style={{ display: "flex", alignItems: "center", gap: "6px", wordBreak: "break-word" }}>
+                    <FileText size={14} color="#2563eb" /> {getEvidenceLabel(archivo)}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleRemoveEvidence(idx)}
-                    aria-label={`Eliminar evidencia ${archivo}`}
+                    aria-label={`Eliminar evidencia ${getEvidenceLabel(archivo)}`}
                     style={{ background: "none", border: "none", cursor: "pointer", color: "#dc2626" }}
                   >
                     <Trash2 size={14} />

@@ -24,6 +24,61 @@
 .delete-account .delete-account-action:hover { background: #8b1e1b; border-color: #8b1e1b; }
 .delete-account .button-outline.delete-account-action { color: #a92724; background: #fff; }
 .delete-account .button-outline.delete-account-action:hover { background: #fff4f1; }
+.service-receipt {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 16px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.service-receipt h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.service-receipt p {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  color: #475569;
+  word-break: break-word;
+}
+.service-receipt dl {
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.service-receipt dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #e2e8f0;
+  font-size: 0.88rem;
+}
+.service-receipt dt {
+  color: #475569;
+  font-weight: 500;
+}
+.service-receipt dd {
+  margin: 0;
+  font-weight: 700;
+  color: #0f172a;
+  text-align: right;
+}
+.service-receipt-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.service-receipt-actions .button {
+  width: auto;
+}
 @media print {
   body:has(.service-receipt-print) * { visibility: hidden; }
   .service-receipt-print, .service-receipt-print * { visibility: visible !important; }
@@ -1226,4 +1281,9 @@ img, video, canvas { max-width: 100%; }
   gap: 4px;
   font-size: 10.5px;
   color: var(--muted);
+}
+
+.review-modal-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
 }

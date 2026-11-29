@@ -6,6 +6,7 @@ import { Button } from "./ui";
 import { api, errorMessage } from "../lib/api";
 import { formatLempiras, formatUnitLabel } from "../lib/clientRequests";
 import { PaymentMethodSelector } from "./PaymentMethodSelector";
+import SingleSectorDropdown from "./SingleSectorDropdown";
 import {
   fetchCoverageZonesCatalog,
   fetchSpecialtiesForOpenRequest,
@@ -447,24 +448,19 @@ export default function OpenRequestForm({
 
             <div className="field">
               <label htmlFor="open-req-sector">Sector o colonia</label>
-              <select
+              <SingleSectorDropdown
                 id="open-req-sector"
-                required
                 disabled={!municipio}
                 value={sectorPreset}
-                onChange={(event) => setSectorPreset(event.target.value)}
-              >
-                <option value="">
-                  {municipio ? "Selecciona un sector o colonia" : "Primero elige un municipio"}
-                </option>
-                {getSectorsForMunicipio(municipio, coverageCatalog).map((item) => (
-                  <option key={item.sector} value={item.sector}>
-                    {item.sector}
-                    {item.hasTechnicianCoverage ? " (Con cobertura de técnicos)" : ""}
-                  </option>
-                ))}
-                <option value="__OTRO__">Otro (escribir sector manualmente)...</option>
-              </select>
+                placeholder={municipio ? "Selecciona un sector o colonia" : "Primero elige un municipio"}
+                otherLabel="Otro (escribir sector manualmente)"
+                options={getSectorsForMunicipio(municipio, coverageCatalog).map((item) => ({
+                  value: item.sector,
+                  label: item.sector,
+                  badge: item.hasTechnicianCoverage ? "Con cobertura" : undefined,
+                }))}
+                onChange={(val) => setSectorPreset(val)}
+              />
 
               {sectorPreset === "__OTRO__" && (
                 <input
