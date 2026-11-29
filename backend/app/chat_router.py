@@ -389,6 +389,8 @@ async def chat_websocket_endpoint(
             )
 
         while True:
+            # Return the connection to the pool while the socket waits for its next frame.
+            db.rollback()
             frame = await websocket.receive_json()
             if not isinstance(frame, dict):
                 await websocket.send_json(

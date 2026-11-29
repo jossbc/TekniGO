@@ -1026,7 +1026,16 @@ class NotificationsHu47Tests(unittest.TestCase):
 
         # 4. Recuperación vía WebSocket al reconectar (connected + sync + ping/pong + sync)
         ws_reconnect = FakeWebSocket(incoming=[{"type": "ping"}, {"type": "sync", "after_id": first_id}])
-        with patch("app.notifications_router.verify_notification_ws_token", return_value={"uid": user.firebase_uid}):
+        receive = ws_reconnect.receive_json
+
+        async def receive_without_transaction():
+            self.assertFalse(self.db.in_transaction())
+            return await receive()
+
+        with (
+            patch.object(ws_reconnect, "receive_json", side_effect=receive_without_transaction),
+            patch("app.notifications_router.verify_notification_ws_token", return_value={"uid": user.firebase_uid}),
+        ):
             _run_coro(
                 notifications_websocket_endpoint(
                     ws_reconnect,
