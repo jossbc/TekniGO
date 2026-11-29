@@ -298,16 +298,26 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
     return matchesState && matchesModality;
   });
 
+  const quickTabs: { value: EstadoFilter; label: string; count: number }[] = [
+    { value: "TODOS", label: "Todas", count: requests.length },
+    { value: "PENDIENTE", label: "Pendientes", count: pendingCount },
+    { value: "EN_PROCESO", label: "En proceso", count: countByState("EN_PROCESO") },
+    { value: "ACEPTADA", label: "Aceptadas", count: countByState("ACEPTADA") },
+    { value: "COMPLETADA", label: "Completadas", count: countByState("COMPLETADA") },
+    { value: "CANCELADA", label: "Canceladas", count: countByState("CANCELADA") },
+    { value: "RECHAZADA", label: "Rechazadas", count: countByState("RECHAZADA") },
+  ];
+
   return (
     <div>
       {/* Encabezado */}
-      <div className="client-requests-page-heading" style={{ marginBottom: "24px" }}>
+      <div className="client-requests-page-heading" style={{ marginBottom: "20px" }}>
         <div>
-          <h1 style={{ fontSize: "clamp(28px, 4vw, 38px)", letterSpacing: "-1.3px", marginBottom: "8px" }}>
+          <h1 style={{ fontSize: "clamp(26px, 3.5vw, 34px)", letterSpacing: "-0.03em", marginBottom: "6px" }}>
             Mis solicitudes y trabajos
           </h1>
-          <p style={{ color: "var(--muted)", fontSize: "14px", margin: 0 }}>
-            Gestiona tus solicitudes directas y los trabajos de ofertas abiertas donde fuiste seleccionado.
+          <p style={{ color: "var(--muted)", fontSize: "13.5px", margin: 0 }}>
+            Ordenadas de la más reciente a la más antigua. Usa las pestañas para filtrar por estado.
           </p>
         </div>
         {pendingCount > 0 && (
@@ -319,6 +329,23 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
             {pendingCount} pendiente{pendingCount !== 1 ? "s" : ""}
           </span>
         )}
+      </div>
+
+      {/* Pestañas rápidas por estado */}
+      <div className="requests-status-tabs" role="tablist" aria-label="Resumen por estado">
+        {quickTabs.map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={filter === tab.value}
+            className={`requests-status-tab ${filter === tab.value ? "requests-status-tab--active" : ""}`}
+            onClick={() => setFilter(tab.value)}
+          >
+            <span>{tab.label}</span>
+            <span className="requests-status-tab-count">{tab.count}</span>
+          </button>
+        ))}
       </div>
 
       {/* Filtros y actualización */}
@@ -659,7 +686,54 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
                   )}
                 </div>
 
-                <div className="client-request-item-side">
+                {/* Barra horizontal ordenada de acciones */}
+                <div className="request-actions-bar">
+                  {normalizedState === "PENDIENTE" && (
+                    <>
+                      <Button
+                        type="button"
+                        className="button-success"
+                        onClick={() => handleAccept(req.id)}
+                        disabled={actionLoading === req.id}
+                      >
+                        <Check size={16} strokeWidth={2.5} />
+                        {actionLoading === req.id ? "Procesando…" : "Aceptar"}
+                      </Button>
+                      <Button
+                        type="button"
+                        className="button-danger"
+                        onClick={() => handleReject(req.id)}
+                        disabled={actionLoading === req.id}
+                      >
+                        <X size={16} strokeWidth={2.5} />
+                        {actionLoading === req.id ? "Procesando…" : "Rechazar"}
+                      </Button>
+                    </>
+                  )}
+
+                  {normalizedState === "ACEPTADA" && !req.incidencia_abierta && (
+                    <Button
+                      type="button"
+                      onClick={() => setStartConfirmationId(req.id)}
+                      disabled={actionLoading !== null}
+                    >
+                      <Clock3 size={16} />
+                      {actionLoading === req.id ? "Iniciando…" : "Iniciar servicio"}
+                    </Button>
+                  )}
+
+                  {normalizedState === "EN_PROCESO" && !isPendingReception && !req.incidencia_abierta && (
+                    <Button
+                      type="button"
+                      className="button-success"
+                      onClick={() => handleReportCompletion(req.id)}
+                      disabled={actionLoading === req.id || hasPendingAdjustment}
+                    >
+                      <CheckCircle2 size={16} />
+                      {actionLoading === req.id ? "Reportando…" : "Reportar trabajo finalizado"}
+                    </Button>
+                  )}
+
                   <Button
                     type="button"
                     className="button-outline"
@@ -673,47 +747,101 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
                   >
                     {trackingId === req.id ? "Ocultar seguimiento" : "Ver seguimiento"}
                   </Button>
+
+                  {isChatEnabledForState(req.estado) && (
+                    <Button
+                      type="button"
+                      className="button-outline"
+                      onClick={() => setOpenChatId((prev) => (prev === req.id ? null : req.id))}
+                    >
+                      <MessageSquare size={15} />
+                      {openChatId === req.id ? "Ocultar chat" : "Abrir chat con cliente"}
+                    </Button>
+                  )}
+
+                  {normalizedState === "ACEPTADA" && (
+                    <>
+                      {(req as any).tecnico_reporto_incidencia ? (
+                        <Button type="button" className="button-outline" disabled>
+                          <CheckCircle2 size={14} color="#16a34a" /> Reporte enviado (En revisión)
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          className="button-outline"
+                          style={{ color: "#c23d3d", borderColor: "#f5b5b5" }}
+                          onClick={() => setReportIncidentSolicitudId(req.id)}
+                        >
+                          <AlertTriangle size={14} /> Reportar incidencia o justificación
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        onClick={() => setCancelTarget({ id: req.id, estado: normalizedState })}
+                      >
+                        Cancelar servicio
+                      </Button>
+                    </>
+                  )}
+
+                  {normalizedState === "EN_PROCESO" && !isPendingReception && !req.incidencia_abierta && (
+                    <>
+                      {(req.incidencia as any)?.reportante_rol === "TECNICO" ? (
+                        <Button type="button" className="button-outline" disabled>
+                          <CheckCircle2 size={14} color="#16a34a" /> Justificación enviada (En revisión)
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          className="button-outline"
+                          style={{ color: "#c23d3d", borderColor: "#f5b5b5" }}
+                          onClick={() => setReportIncidentSolicitudId(req.id)}
+                        >
+                          <AlertTriangle size={14} /> Reportar incidencia / justificación
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        onClick={() => setCancelTarget({ id: req.id, estado: normalizedState })}
+                      >
+                        Cancelar servicio
+                      </Button>
+                    </>
+                  )}
+
+                  {(() => {
+                    if (normalizedState !== "COMPLETADA") return null;
+                    const normReqId = (req.id || "").trim().toLowerCase();
+                    const localReview = reviewedState[req.id] ?? reviewedState[normReqId];
+                    const evaluacionCerrada = Boolean(req.evaluacion_cerrada || localReview?.closed);
+                    if (evaluacionCerrada) return null;
+                    const miResenaEnviada = Boolean(req.mi_resena_enviada || localReview?.sent);
+                    return miResenaEnviada ? (
+                      <Button type="button" className="button-outline" disabled>
+                        <Star size={16} fill="none" />
+                        Evaluación enviada
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        className="button-success"
+                        onClick={() =>
+                          setRatingTarget({
+                            tipo_solicitud: modality,
+                            solicitud_id: req.id,
+                            cliente_nombre: req.cliente_nombre || "Cliente",
+                          })
+                        }
+                      >
+                        <Star size={16} fill="currentColor" />
+                        Calificar cliente
+                      </Button>
+                    );
+                  })()}
                 </div>
 
-                {/* Botones de acción */}
-                {normalizedState === "PENDIENTE" && (
-                  <div className="client-request-item-side" style={{ flexDirection: "column", gap: "8px" }}>
-                    <Button
-                      type="button"
-                      onClick={() => handleAccept(req.id)}
-                      disabled={actionLoading === req.id}
-                      style={{
-                        background: "#f0fdf4",
-                        color: "#166534",
-                        border: "1px solid #bbf7d0",
-                        gap: "8px",
-                        minWidth: "130px",
-                        fontSize: "13px",
-                        fontWeight: 700,
-                      }}
-                    >
-                      <Check size={16} strokeWidth={2.5} />
-                      {actionLoading === req.id ? "Procesando…" : "Aceptar"}
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={() => handleReject(req.id)}
-                      disabled={actionLoading === req.id}
-                      style={{
-                        background: "#fef2f2",
-                        color: "#991b1b",
-                        border: "1px solid #fecaca",
-                        gap: "8px",
-                        minWidth: "130px",
-                        fontSize: "13px",
-                        fontWeight: 700,
-                      }}
-                    >
-                      <X size={16} strokeWidth={2.5} />
-                      {actionLoading === req.id ? "Procesando…" : "Rechazar"}
-                    </Button>
-                  </div>
-                )}
                 {requestNotice && (
                   <div className="success-alert" role="status" style={{ flexBasis: "100%", margin: 0 }}>
                     <CheckCircle2 size={18} aria-hidden="true" />
@@ -731,182 +859,17 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
 
                 {normalizedState === "COMPLETADA" && <ServiceReceipt user={user} requestId={req.id} />}
 
-                {isChatEnabledForState(req.estado) && (
+                {isChatEnabledForState(req.estado) && openChatId === req.id && (
                   <div style={{ flexBasis: "100%", marginTop: "8px" }}>
-                    <Button
-                      type="button"
-                      className="button-outline"
-                      style={{ width: "auto", gap: "6px", fontSize: "13px" }}
-                      onClick={() => setOpenChatId((prev) => (prev === req.id ? null : req.id))}
-                    >
-                      <MessageSquare size={15} />
-                      {openChatId === req.id ? "Ocultar chat" : "Abrir chat con cliente"}
-                    </Button>
-                    {openChatId === req.id && (
-                      <ContractChatPanel
-                        user={user}
-                        modalidad={modality}
-                        solicitudId={req.id}
-                        estadoSolicitud={req.estado}
-                        currentRole="TECNICO"
-                        counterpartName={req.cliente_nombre || "Cliente"}
-                        onChatClosed={() => setRefreshTick((v) => v + 1)}
-                      />
-                    )}
-                  </div>
-                )}
-
-                  {/* Botón para pasar de ACEPTADA a EN_PROCESO */}
-                  {normalizedState === "ACEPTADA" && (
-                  <div className="client-request-item-side" style={{ flexDirection: "column", gap: "8px" }}>
-                    {!req.incidencia_abierta && (
-                      <Button
-                        type="button"
-                        onClick={() => setStartConfirmationId(req.id)}
-                        disabled={actionLoading !== null}
-                        style={{
-                          background: "#eff6ff",
-                          color: "#1d4ed8",
-                          border: "1px solid #bfdbfe",
-                          gap: "8px",
-                          minWidth: "170px",
-                          fontSize: "13px",
-                          fontWeight: 700,
-                        }}
-                      >
-                        <Clock3 size={16} />
-                        {actionLoading === req.id ? "Iniciando…" : "Iniciar servicio"}
-                      </Button>
-                    )}
-                      {(req as any).tecnico_reporto_incidencia ? (
-                      <Button type="button" className="button-outline" disabled style={{ fontSize: "12px", minWidth: "170px" }}>
-                        <CheckCircle2 size={14} color="#16a34a" /> Reporte enviado (En revisión)
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        className="button-outline"
-                        style={{ color: "#b91c1c", borderColor: "#fca5a5", fontSize: "12px", minWidth: "170px" }}
-                        onClick={() => setReportIncidentSolicitudId(req.id)}
-                      >
-                        <AlertTriangle size={14} /> Reportar incidencia o justificación
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      className="button-outline"
-                      style={{ fontSize: "12px", minWidth: "170px" }}
-                      onClick={() => setCancelTarget({ id: req.id, estado: normalizedState })}
-                    >
-                      Cancelar servicio
-                    </Button>
-                  </div>
-                )}
-
-                {(() => {
-                  if (normalizedState !== "COMPLETADA") {
-                    return null;
-                  }
-                  const normReqId = (req.id || "").trim().toLowerCase();
-                  const localReview = reviewedState[req.id] ?? reviewedState[normReqId];
-                  const evaluacionCerrada = Boolean(req.evaluacion_cerrada || localReview?.closed);
-                  if (evaluacionCerrada) {
-                    return null;
-                  }
-                  const miResenaEnviada = Boolean(req.mi_resena_enviada || localReview?.sent);
-                  return (
-                    <div className="client-request-item-side" style={{ flexDirection: "column", gap: "8px" }}>
-                      {miResenaEnviada ? (
-                        <Button
-                          type="button"
-                          disabled
-                          style={{
-                            background: "#f3f4f6",
-                            color: "#6b7280",
-                            border: "1px solid #d1d5db",
-                            cursor: "not-allowed",
-                            opacity: 0.85,
-                            gap: "6px",
-                            minWidth: "140px",
-                            fontSize: "13px",
-                            fontWeight: 700,
-                          }}
-                        >
-                          <Star size={16} fill="none" />
-                          Evaluación enviada
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          onClick={() =>
-                            setRatingTarget({
-                              tipo_solicitud: modality,
-                              solicitud_id: req.id,
-                              cliente_nombre: req.cliente_nombre || "Cliente",
-                            })
-                          }
-                          style={{
-                            background: "#fefce8",
-                            color: "#854d0e",
-                            border: "1px solid #fef08a",
-                            gap: "6px",
-                            minWidth: "140px",
-                            fontSize: "13px",
-                            fontWeight: 700,
-                          }}
-                        >
-                          <Star size={16} fill="currentColor" />
-                          Calificar cliente
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* HU-34 CA-01 a CA-05: Botón para reportar trabajo finalizado o incidencia desde En proceso */}
-                {normalizedState === "EN_PROCESO" && !isPendingReception && !req.incidencia_abierta && (
-                  <div className="client-request-item-side" style={{ flexDirection: "column", gap: "8px" }}>
-                    {!isPendingReception && (
-                      <Button
-                        type="button"
-                        onClick={() => handleReportCompletion(req.id)}
-                        disabled={actionLoading === req.id || hasPendingAdjustment}
-                        style={{
-                          background: hasPendingAdjustment ? "#f1f5f9" : "#eff6ff",
-                          color: hasPendingAdjustment ? "#64748b" : "#1d4ed8",
-                          border: `1px solid ${hasPendingAdjustment ? "#cbd5e1" : "#bfdbfe"}`,
-                          gap: "8px",
-                          minWidth: "170px",
-                          fontSize: "13px",
-                          fontWeight: 700,
-                        }}
-                      >
-                        <CheckCircle2 size={16} />
-                        {actionLoading === req.id ? "Reportando…" : "Reportar trabajo finalizado"}
-                      </Button>
-                    )}
-                    {(req.incidencia as any)?.reportante_rol === "TECNICO" ? (
-                      <Button type="button" className="button-outline" disabled style={{ fontSize: "12px", minWidth: "170px" }}>
-                        <CheckCircle2 size={14} color="#16a34a" /> Justificación enviada (En revisión)
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        className="button-outline"
-                        style={{ color: "#b91c1c", borderColor: "#fca5a5", fontSize: "12px", minWidth: "170px" }}
-                        onClick={() => setReportIncidentSolicitudId(req.id)}
-                      >
-                        <AlertTriangle size={14} /> Reportar incidencia / justificación
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      className="button-outline"
-                      style={{ fontSize: "12px", minWidth: "170px" }}
-                      onClick={() => setCancelTarget({ id: req.id, estado: normalizedState })}
-                    >
-                      Cancelar servicio
-                    </Button>
+                    <ContractChatPanel
+                      user={user}
+                      modalidad={modality}
+                      solicitudId={req.id}
+                      estadoSolicitud={req.estado}
+                      currentRole="TECNICO"
+                      counterpartName={req.cliente_nombre || "Cliente"}
+                      onChatClosed={() => setRefreshTick((v) => v + 1)}
+                    />
                   </div>
                 )}
 {normalizedState === "EN_PROCESO" && !req.incidencia_abierta && !req.pendiente_recepcion && !req.finalizacion_reportada_en && (

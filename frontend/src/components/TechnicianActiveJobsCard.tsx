@@ -23,20 +23,24 @@ export default function TechnicianActiveJobsCard({ requests, loading, loadError,
 
   return (
     <section className="account-card" aria-labelledby="active-jobs-heading">
-      <span className="step-icon">
-        <Briefcase size={22} />
-      </span>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-        <h2 id="active-jobs-heading" style={{ margin: 0 }}>
-          Mis trabajos
-        </h2>
+      <div className="card-header-row">
+        <div className="card-title-group">
+          <span className="step-icon">
+            <Briefcase size={18} />
+          </span>
+          <div>
+            <h2 id="active-jobs-heading">
+              Mis trabajos
+            </h2>
+            <p className="card-subtitle">Servicios asignados y en ejecución</p>
+          </div>
+        </div>
         {jobs.length > 0 && (
           <span
             className="status-pill"
             style={{ background: "#eff6ff", color: "#1d4ed8", fontWeight: 700 }}
           >
-            <Clock3 size={15} />
+            <Clock3 size={14} />
             {jobs.length} en curso
           </span>
         )}
@@ -100,7 +104,7 @@ export default function TechnicianActiveJobsCard({ requests, loading, loadError,
               >
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: "13.5px", color: "var(--ink)" }}>
-                    {job.servicio_nombre || "Servicio"}
+                    {(job.servicio_nombre || "Servicio").replace(/\s*\(Licitación abierta\)\s*/gi, "")}
                   </div>
                   <div style={{ fontSize: "12.5px", color: "var(--muted)", marginTop: "2px" }}>
                     {job.cliente_nombre || "Cliente"} · {stateLabel}
@@ -108,8 +112,8 @@ export default function TechnicianActiveJobsCard({ requests, loading, loadError,
                 </div>
                 <Link
                   to="/tecnico/solicitudes"
-                  className="button button-outline"
-                  style={{ width: "auto", minHeight: "34px", padding: "6px 12px", fontSize: "12px", flexShrink: 0 }}
+                  className="button button-outline button-sm"
+                  style={{ flexShrink: 0 }}
                 >
                   Gestionar
                 </Link>
@@ -119,7 +123,7 @@ export default function TechnicianActiveJobsCard({ requests, loading, loadError,
         </div>
       )}
 
-      <div style={{ marginTop: "12px" }}>
+      <div className="card-footer-link">
         <Link to="/tecnico/solicitudes">
           Ver todos mis trabajos y solicitudes <ArrowUpRight size={15} />
         </Link>

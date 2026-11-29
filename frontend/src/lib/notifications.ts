@@ -92,7 +92,7 @@ const EVENT_TYPE_META: Record<string, { label: string; category: NotificationCat
   NUEVA_OFERTA_ABIERTA: { label: "Nueva oferta", category: "proposal" },
   NUEVA_CONTRAOFERTA_ABIERTA: { label: "Nueva contraoferta", category: "proposal" },
   PROPUESTA_RECHAZADA: { label: "Propuesta rechazada", category: "proposal" },
-  PROPUESTA_ADJUDICADA: { label: "Oferta adjudicada", category: "proposal" },
+  PROPUESTA_ADJUDICADA: { label: "Propuesta aceptada", category: "proposal" },
   PROPUESTA_DESCARTADA_POR_ADJUDICACION: { label: "Oferta cerrada", category: "proposal" },
   SERVICIO_INICIADO: { label: "Servicio iniciado", category: "service" },
   FINALIZACION_REPORTADA: { label: "Finalización reportada", category: "service" },

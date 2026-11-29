@@ -98,7 +98,7 @@ export function ReopenRequestModal({ isOpen, onClose, onDone, user, solicitudId 
     setError("");
     try {
       await reopenRequestApi(user, solicitudId, { fecha_hora: new Date(fecha).toISOString() });
-      onDone("Se publicó una nueva licitación enlazada. La solicitud original permanece cancelada.");
+      onDone("Se publicó una nueva solicitud abierta enlazada. La solicitud original permanece cancelada.");
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -108,17 +108,17 @@ export function ReopenRequestModal({ isOpen, onClose, onDone, user, solicitudId 
   }
 
   return (
-    <ModalShell isOpen={isOpen} onClose={onClose} title="Reabrir como nueva licitación">
+    <ModalShell isOpen={isOpen} onClose={onClose} title="Publicar nuevamente">
       {error && <p className="alert" role="alert">{error}</p>}
       <p style={{ fontSize: 14, color: "#475569" }}>
-        Se creará una licitación nueva con los mismos datos y presupuesto. Elige la nueva fecha y hora del servicio.
+        Se creará una nueva solicitud abierta con los mismos datos y presupuesto. Elige la nueva fecha y hora del servicio.
       </p>
       <label htmlFor="reopen-date" style={{ display: "block", fontSize: 13, fontWeight: 700, margin: "10px 0 6px" }}>Nueva fecha y hora</label>
       <input id="reopen-date" type="datetime-local" value={fecha} onChange={(e) => setFecha(e.target.value)}
         style={{ width: "100%", padding: "8px 12px", borderRadius: 6, border: "1px solid #cbd5e1" }} />
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
         <Button type="button" className="button-outline" onClick={onClose} disabled={busy}>Volver</Button>
-        <Button type="button" onClick={submit} disabled={busy || !fecha}>{busy ? "Publicando…" : "Reabrir licitación"}</Button>
+        <Button type="button" onClick={submit} disabled={busy || !fecha}>{busy ? "Publicando…" : "Publicar de nuevo"}</Button>
       </div>
     </ModalShell>
   );

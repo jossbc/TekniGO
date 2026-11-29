@@ -438,7 +438,7 @@ export default function ClientRequestsManager({
       });
       setActionNotice(
         res.mensaje ||
-          `Técnico adjudicado por ${formatLempiras(res.monto_pactado)} (${res.metodo_pago}).`,
+          `Técnico seleccionado por ${formatLempiras(res.monto_pactado)} (${res.metodo_pago}).`,
       );
       setConfirmAwardProp(null);
       
@@ -1012,7 +1012,7 @@ export default function ClientRequestsManager({
                     </div>
                   )}
                   {!detail.propuestas_recibidas || detail.propuestas_recibidas.length === 0 ? (
-                    <p>Aún no has recibido propuestas de técnicos para esta licitación.</p>
+                    <p>Aún no has recibido propuestas de técnicos para esta solicitud abierta.</p>
                   ) : (
                     <div className="client-requests-list">
                                                                   {detail.propuestas_recibidas.map((prop) => (
@@ -1169,7 +1169,7 @@ export default function ClientRequestsManager({
                                                             {/* Indicador de habilitación y estado (CA-06) */}
                               {prop.estado === "ACEPTADA" ? (
                                 <span style={{ fontSize: "0.8rem", color: "#15803d", fontWeight: 700 }}>
-                                  Propuesta adjudicada ✓
+                                  Técnico seleccionado ✓
                                 </span>
                               ) : prop.estado === "RECHAZADA" ? (
                                 <span style={{ fontSize: "0.8rem", color: "#b91c1c", fontWeight: 600 }}>
@@ -1181,7 +1181,7 @@ export default function ClientRequestsManager({
                                 </span>
                               ) : (
                                 <span style={{ fontSize: "0.8rem", color: "#15803d", fontWeight: 600 }}>
-                                  Disponible para adjudicar
+                                  Disponible para elegir
                                 </span>
                               )}
 
@@ -1198,7 +1198,7 @@ export default function ClientRequestsManager({
                                   }}
                                 >
                                   <p style={{ margin: "0 0 8px", fontSize: "0.85rem", color: "#14532d", fontWeight: 600 }}>
-                                    Confirmar adjudicación a {prop.tecnico?.nombre_completo || "este técnico"} por{" "}
+                                    Confirmar y elegir a {prop.tecnico?.nombre_completo || "este técnico"} por{" "}
                                     {formatLempiras(prop.monto)}
                                   </p>
                                   <label
@@ -1268,10 +1268,10 @@ export default function ClientRequestsManager({
                                       }}
                                     >
                                       {awardingProposalId === prop.id
-                                        ? "Adjudicando…"
+                                        ? "Aceptando técnico…"
                                         : awardPaymentMethod === "tarjeta"
                                           ? "Continuar al pago"
-                                          : "Confirmar adjudicación"}
+                                          : "Confirmar y aceptar técnico"}
                                     </button>
                                   </div>
                                 </div>
@@ -1288,7 +1288,7 @@ export default function ClientRequestsManager({
                                   }}
                                 >
                                   <p style={{ margin: "0 0 8px", fontSize: "0.85rem", color: "#991b1b", fontWeight: 500 }}>
-                                    ¿Rechazar propuesta de <strong>{prop.tecnico?.nombre_completo || "este técnico"}</strong>? La licitación seguirá activa para otras ofertas.
+                                    ¿Rechazar propuesta de <strong>{prop.tecnico?.nombre_completo || "este técnico"}</strong>? La solicitud seguirá activa para otras ofertas.
                                   </p>
                                   <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
                                     <button

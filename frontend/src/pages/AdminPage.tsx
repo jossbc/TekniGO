@@ -41,106 +41,132 @@ export default function AdminPage({ user }: { user: User }) {
     <div className="site">
       <Header authenticated email={user.email} accountHref="/admin" accountLabel="Administración" />
       <main className="account admin-panel">
-        <div className="admin-page-heading">
-          <h1>Panel de Administración</h1>
-        </div>
         {state.status !== 'ready' ? (
-          <AccountStatus state={state} retry={retry} />
+          <>
+            <div className="admin-page-heading">
+              <h1>Panel de Administración</h1>
+            </div>
+            <AccountStatus state={state} retry={retry} />
+          </>
         ) : !state.profile.roles.includes('ADMIN') ? (
           <p className="alert" role="alert">Acceso denegado. Esta sección requiere una cuenta administradora.</p>
         ) : (
-          <>
-            {/* Pestañas de administración (CA-02) */}
-            <div className="admin-toolbar" style={{ marginBottom: "20px" }}>
-              <div className="dossier-filters" role="tablist" aria-label="Secciones de administración">
-                <Button
+          <div className="app-shell">
+            <aside className="app-sidebar" aria-label="Menú de administración">
+              <div className="sidebar-user">
+                <div className="sidebar-avatar" aria-hidden="true">AD</div>
+                <div className="sidebar-user-info">
+                  <strong>{state.profile.nombre_completo || 'Administrador'}</strong>
+                  <p className="sidebar-user-email">{user.email}</p>
+                </div>
+              </div>
+
+              <div className="sidebar-nav-group" role="tablist" aria-label="Secciones de administración">
+                <span className="sidebar-section-label">Gestión</span>
+                <button
                   role="tab"
                   type="button"
-                  className={tab === 'reports' ? '' : 'button-outline'}
-                  aria-selected={tab === 'reports'}
-                  onClick={() => setTab('reports')}
-                >
-                  <ChartNoAxesColumn size={16} /> Reportes
-                </Button>
-                <Button
-                  role="tab"
-                  type="button"
-                  className={tab === 'dossiers' ? '' : 'button-outline'}
+                  className={`sidebar-nav-item ${tab === 'dossiers' ? 'sidebar-nav-item--active' : ''}`}
                   aria-selected={tab === 'dossiers'}
                   onClick={() => setTab('dossiers')}
                 >
                   <FolderOpen size={16} /> Expedientes de identidad
-                </Button>
-                <Button
+                </button>
+                <button
                   role="tab"
                   type="button"
-                  className={tab === 'incidents' ? '' : 'button-outline'}
+                  className={`sidebar-nav-item ${tab === 'incidents' ? 'sidebar-nav-item--active' : ''}`}
                   aria-selected={tab === 'incidents'}
                   onClick={() => setTab('incidents')}
                 >
                   <ShieldAlert size={16} /> Incidencias y moderación
-                </Button>
-                <Button
+                </button>
+                <button
                   role="tab"
                   type="button"
-                  className={tab === 'accounts' ? '' : 'button-outline'}
+                  className={`sidebar-nav-item ${tab === 'accounts' ? 'sidebar-nav-item--active' : ''}`}
                   aria-selected={tab === 'accounts'}
                   onClick={() => setTab('accounts')}
                 >
                   <UserX size={16} /> Cuentas y suspensiones
-                </Button>
-                <Button
+                </button>
+
+                <div className="sidebar-divider" />
+                <span className="sidebar-section-label">Finanzas</span>
+                <button
                   role="tab"
                   type="button"
-                  className={tab === 'settlements' ? '' : 'button-outline'}
+                  className={`sidebar-nav-item ${tab === 'settlements' ? 'sidebar-nav-item--active' : ''}`}
                   aria-selected={tab === 'settlements'}
                   onClick={() => setTab('settlements')}
                 >
                   <Landmark size={16} /> Liquidaciones
-                </Button>
-                <Button
+                </button>
+                <button
                   role="tab"
                   type="button"
-                  className={tab === 'payouts' ? '' : 'button-outline'}
+                  className={`sidebar-nav-item ${tab === 'payouts' ? 'sidebar-nav-item--active' : ''}`}
                   aria-selected={tab === 'payouts'}
                   onClick={() => setTab('payouts')}
                 >
                   <Wallet size={16} /> Desembolsos
-                </Button>
-                <Button
+                </button>
+
+                <div className="sidebar-divider" />
+                <span className="sidebar-section-label">Plataforma</span>
+                <button
                   role="tab"
                   type="button"
-                  className={tab === 'catalog' ? '' : 'button-outline'}
+                  className={`sidebar-nav-item ${tab === 'reports' ? 'sidebar-nav-item--active' : ''}`}
+                  aria-selected={tab === 'reports'}
+                  onClick={() => setTab('reports')}
+                >
+                  <ChartNoAxesColumn size={16} /> Reportes
+                </button>
+                <button
+                  role="tab"
+                  type="button"
+                  className={`sidebar-nav-item ${tab === 'catalog' ? 'sidebar-nav-item--active' : ''}`}
                   aria-selected={tab === 'catalog'}
                   onClick={() => setTab('catalog')}
                 >
                   <Settings size={16} /> Categorías y parámetros
-                </Button>
+                </button>
               </div>
-            </div>
+            </aside>
 
-            {tab === 'dossiers'
-              ? <DossierManager user={user} />
-              : tab === 'incidents'
-                ? (
-                  <>
-                    <AdminIncidentsManager user={user} />
-                    <AdminCancellationJustifications user={user} />
-                  </>
-                )
-                : tab === 'accounts'
-                  ? <AdminSuspensionsManager user={user} />
-                  : tab === 'settlements'
-                    ? <>
-                        <AdminSettlementsManager user={user} />
-                        <CashCollectionsCard user={user} admin />
-                      </>
-                    : tab === 'payouts'
-                      ? <AdminPayoutsManager user={user} />
-                      : tab === 'catalog'
-                        ? <AdminCatalog user={user} />
-                        : <AdminReports user={user} />}
-          </>
+            <div className="app-main">
+              <div className="workspace-heading">
+                <div className="workspace-heading-accent" aria-hidden="true" />
+                <div>
+                  <span className="workspace-kicker">Gestión de plataforma</span>
+                  <h1 className="workspace-page-title">Panel de Administración</h1>
+                  <p className="workspace-page-subtitle">Revisión documental, moderación, finanzas y parámetros operativos.</p>
+                </div>
+              </div>
+              {tab === 'dossiers'
+                ? <DossierManager user={user} />
+                : tab === 'incidents'
+                  ? (
+                    <>
+                      <AdminIncidentsManager user={user} />
+                      <AdminCancellationJustifications user={user} />
+                    </>
+                  )
+                  : tab === 'accounts'
+                    ? <AdminSuspensionsManager user={user} />
+                    : tab === 'settlements'
+                      ? <>
+                          <AdminSettlementsManager user={user} />
+                          <CashCollectionsCard user={user} admin />
+                        </>
+                      : tab === 'payouts'
+                        ? <AdminPayoutsManager user={user} />
+                        : tab === 'catalog'
+                          ? <AdminCatalog user={user} />
+                          : <AdminReports user={user} />}
+            </div>
+          </div>
         )}
       </main>
     </div>

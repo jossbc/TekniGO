@@ -75,13 +75,18 @@ export function AvailabilityToggle({ user }: { user: User }) {
 
   return (
     <section className="account-card" aria-labelledby="availability-heading">
-      <span className="step-icon">
-        <Power size={22} />
-      </span>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-        <h2 id="availability-heading" style={{ margin: 0 }}>
-          Estado de disponibilidad
-        </h2>
+      <div className="card-header-row">
+        <div className="card-title-group">
+          <span className="step-icon">
+            <Power size={18} />
+          </span>
+          <div>
+            <h2 id="availability-heading">
+              Estado de disponibilidad
+            </h2>
+            <p className="card-subtitle">Recepción de nuevas contrataciones</p>
+          </div>
+        </div>
         <span
           className="status-pill"
           style={{
@@ -90,7 +95,7 @@ export function AvailabilityToggle({ user }: { user: User }) {
             fontWeight: 700,
           }}
         >
-          {isAvailable ? <CheckCircle2 size={15} /> : <Clock3 size={15} />}
+          {isAvailable ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
           {loading ? "Cargando…" : isAvailable ? "Disponible" : "No disponible"}
         </span>
       </div>
@@ -114,8 +119,8 @@ export function AvailabilityToggle({ user }: { user: User }) {
         </div>
       )}
 
-      <div style={{ marginTop: "1rem" }}>
-        <Button type="button" onClick={toggleAvailability} disabled={loading || saving || !data} className={isAvailable ? "button-outline" : "primary"}>
+      <div className="card-footer-link">
+        <Button type="button" onClick={toggleAvailability} disabled={loading || saving || !data} className={isAvailable ? "button-danger" : "button-success"}>
           {saving ? "Guardando estado…" : isAvailable ? "Cambiar a No disponible" : "Cambiar a Disponible"}
         </Button>
       </div>

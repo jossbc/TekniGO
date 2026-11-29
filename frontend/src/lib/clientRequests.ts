@@ -215,7 +215,7 @@ export function formatRequestStateLabel(
 }
 
 export function formatRequestModalityLabel(modalidad: string): string {
-  return modalidad.toUpperCase() === "ABIERTA" ? "Licitación" : "Contratación directa";
+  return modalidad.toUpperCase() === "ABIERTA" ? "Solicitud abierta" : "Solicitud directa";
 }
 
 export function formatLempiras(amount: number | null | undefined): string {
