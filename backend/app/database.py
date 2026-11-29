@@ -57,25 +57,12 @@ def get_engine(schema: str | None = None):
     # Require encryption unless a stronger SSL mode is explicitly provided.
     if parsed.query.get("sslmode") not in ("require", "verify-ca", "verify-full"):
         parsed = parsed.update_query_dict({"sslmode": "require"})
-<<<<<<< Updated upstream
     connect_args = {"connect_timeout": 10}
     if parsed.host.endswith(".pooler.supabase.com") and parsed.port == 6543:
         # Supavisor can serve each transaction from a different PostgreSQL session.
         connect_args["prepare_threshold"] = None
     engine = create_engine(parsed, pool_pre_ping=True, pool_size=5, max_overflow=0,
                            pool_timeout=10, connect_args=connect_args)
-=======
-    is_transaction_pooler = parsed.port == 6543
-    engine = create_engine(
-        parsed,
-        pool_pre_ping=True,
-        pool_size=10 if is_transaction_pooler else 5,
-        max_overflow=10 if is_transaction_pooler else 5,
-        pool_timeout=20,
-        pool_recycle=300,
-        connect_args={"connect_timeout": 10, "prepare_threshold": None},
-    )
->>>>>>> Stashed changes
     if selected_schema != 'public':
         event.listen(engine, 'begin', lambda connection: apply_database_schema(connection, selected_schema))
     return engine
