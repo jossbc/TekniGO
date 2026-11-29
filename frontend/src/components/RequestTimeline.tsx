@@ -11,6 +11,7 @@ const roleLabels: Record<string, string> = {
   CLIENTE: "Cliente",
   TECNICO: "Técnico",
   SISTEMA: "Sistema",
+  ADMIN: "Administrador",
 };
 
 export default function RequestTimeline({ items }: { items: ClientRequestTimelineItem[] }) {

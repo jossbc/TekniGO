@@ -66,6 +66,9 @@ class TechnicianDirectRequestOut(BaseModel):
     motivo_ajuste_pendiente: str | None = None
     incidencia_abierta: bool | None = None
     incidencia: dict | None = None
+    tecnico_reporto_incidencia: bool | None = None
+    cliente_reporto_incidencia: bool | None = None
+    es_disputa_cruzada: bool | None = None
     mi_resena_enviada: bool = False
     evaluacion_cerrada: bool = False
 
@@ -236,6 +239,38 @@ def list_technician_direct_requests(claims: dict, db: Session, *, dashboard: boo
             request_state = func.upper(func.trim(func.coalesce(func.nullif(model.estado, ""), "PENDIENTE")))
             query = query.where(request_state.in_(("PENDIENTE", "ACEPTADA", "ASIGNADA", "EN_PROCESO", "EN PROCESO")))
         rows.extend(db.scalars(query.order_by(model.creada_en.desc(), model.id.desc())).all())
+    from app.models import DigitalPaymentIntent
+    from app.payment_attempt_state import PaymentAttemptStatus, PaymentConcept
+
+    pending_card_direct_ids = [
+        str(r.id)
+        for r in rows
+        if isinstance(r, DirectRequest)
+        and state_key(r.estado or "PENDIENTE") == "PENDIENTE"
+        and (r.metodo_pago or "").strip().lower() == "tarjeta"
+    ]
+    if pending_card_direct_ids:
+        confirmed_direct_ids = set(
+            db.scalars(
+                select(DigitalPaymentIntent.solicitud_id).where(
+                    DigitalPaymentIntent.modalidad == "DIRECTA",
+                    DigitalPaymentIntent.concepto == PaymentConcept.BASE.value,
+                    DigitalPaymentIntent.estado == PaymentAttemptStatus.CONFIRMADO.value,
+                    DigitalPaymentIntent.solicitud_id.in_(pending_card_direct_ids),
+                )
+            ).all()
+        )
+        rows = [
+            r
+            for r in rows
+            if not (
+                isinstance(r, DirectRequest)
+                and state_key(r.estado or "PENDIENTE") == "PENDIENTE"
+                and (r.metodo_pago or "").strip().lower() == "tarjeta"
+                and str(r.id) not in confirmed_direct_ids
+                and not getattr(r, "referencia_pasarela", None)
+            )
+        ]
     rows.sort(
         key=lambda r: (
             ensure_utc_datetime(getattr(r, "creada_en", None)) or datetime.min.replace(tzinfo=timezone.utc),
@@ -363,6 +398,20 @@ def respond_to_direct_request(
             )
     transition_request(db, record, target_estado, role="TECNICO", uid=claims["uid"])
     notify_direct_request_decision(db, record, accepted=(target_estado == "ACEPTADA"))
+    if target_estado == "CANCELADA":
+        from app.digital_payments_service import SqlAlchemyDigitalPaymentRepository
+        from app.digital_refund_service import DigitalRefundService
+        from app.payment_gateway_adapters import get_payment_gateway
+
+        DigitalRefundService(
+            db,
+            SqlAlchemyDigitalPaymentRepository(db),
+            get_payment_gateway(),
+        ).initiate_full_refund(
+            "DIRECTA",
+            str(record.id),
+            cliente_uid=record.cliente_id,
+        )
     db.commit()
     db.refresh(record)
 

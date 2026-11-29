@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AccountSuspension,
     CancellationJustification,
     RecidivismAlertEvent,
     RequestCancellation,
@@ -286,6 +287,18 @@ class FaultComputationService:
         self._repo = repository or SqlAlchemyRecidivismEventRepository()
         self._threshold = threshold
         self._dispatcher = dispatcher or PersistentRecidivismDispatcher(self._repo, threshold=threshold)
+    
+    def _suspension_history(self, db: Session, user_uid: str) -> tuple[int, datetime | None]:
+        rows = list(
+            db.scalars(
+                select(AccountSuspension)
+                .where(AccountSuspension.usuario_uid == user_uid)
+                .order_by(AccountSuspension.iniciada_en.desc())
+            ).all()
+        )
+        if not rows:
+            return 0, None
+        return len(rows), ensure_utc_datetime(rows[0].iniciada_en)
 
     def compute_summary(self, db: Session, user_uid: str | None) -> dict:
         if not user_uid:
@@ -294,7 +307,11 @@ class FaultComputationService:
                 "umbral_reincidencia": self._threshold,
                 "total_faltas_no_justificadas": 0,
                 "total_faltas_excluidas_justificadas": 0,
+                "faltas_ciclo_actual": 0,
+                "suspensiones_previas": 0,
+                "ultima_suspension_en": None,
                 "alerta_tercera_reincidencia_activa": False,
+                "alerta_ciclo_actual_activa": False,
                 "requiere_decision_hu52": False,
                 "suspension_automatica_aplicada": False,
                 "evento_reincidencia_activo": None,
@@ -309,15 +326,27 @@ class FaultComputationService:
 
         computable = [item for item in all_records if item.computable]
         excluded = [item for item in all_records if not item.computable]
+        prev_suspensions, last_suspension_at = self._suspension_history(db, user_uid)
+        cycle_computable = [
+            item
+            for item in computable
+            if last_suspension_at is None or item.ocurrida_en > last_suspension_at
+        ]
+
         active_event = self._repo.get_active_for_user(db, user_uid)
         reached = len(computable) >= self._threshold
+        cycle_reached = len(cycle_computable) >= self._threshold or active_event is not None
 
         return {
             "usuario_uid": user_uid,
             "umbral_reincidencia": self._threshold,
             "total_faltas_no_justificadas": len(computable),
             "total_faltas_excluidas_justificadas": len(excluded),
+            "faltas_ciclo_actual": len(cycle_computable),
+            "suspensiones_previas": prev_suspensions,
+            "ultima_suspension_en": format_tegucigalpa_iso(last_suspension_at),
             "alerta_tercera_reincidencia_activa": reached,
+            "alerta_ciclo_actual_activa": cycle_reached,
             "requiere_decision_hu52": reached,
             "suspension_automatica_aplicada": False,
             "evento_reincidencia_activo": (
@@ -336,11 +365,12 @@ class FaultComputationService:
     ) -> tuple[RecidivismAlertEvent | None, bool]:
         if not cancellation.genera_incumplimiento or not cancellation.responsable_uid:
             return None, False
+        _, last_suspension_at = self._suspension_history(db, cancellation.responsable_uid)
         computable = [
             item
             for source in self._sources
             for item in source.collect_for_user(db, cancellation.responsable_uid)
-            if item.computable
+            if item.computable and (last_suspension_at is None or item.ocurrida_en > last_suspension_at)
         ]
         moment = ensure_utc_datetime(now or cancellation.cancelada_en or datetime.now(timezone.utc))
         return self._dispatcher.emit_if_threshold_reached(

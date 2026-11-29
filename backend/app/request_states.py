@@ -113,7 +113,7 @@ def transition_request(
         valid = role == "CLIENTE" or (role == "TECNICO" and technician_may_cancel)
     if (current, target, role) == ("EN PROCESO", "COMPLETADA", "SISTEMA"):
         valid = True
-    if current == "EN PROCESO" and target in {"COMPLETADA", "CANCELADA"} and role == "ADMIN":
+    if current in {"ACEPTADA", "EN PROCESO"} and target in {"COMPLETADA", "CANCELADA"} and role == "ADMIN":
         valid = True
     if not valid:
         raise HTTPException(409, f"No se permite pasar de {current} a {target}.")

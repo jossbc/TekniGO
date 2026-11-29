@@ -41,9 +41,11 @@ const BADGE_STYLES: Record<"danger" | "warning" | "neutral" | "success", { bg: s
 };
 
 export default function AdminSuspensionsManager({ user }: { user: User }) {
+  const initialQuery =
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") || "" : "";
   const [filter, setFilter] = useState<AccountModerationFilter>("TODOS");
-  const [search, setSearch] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
+  const [search, setSearch] = useState(initialQuery);
+  const [appliedSearch, setAppliedSearch] = useState(initialQuery);
   const [offset, setOffset] = useState(0);
   const [list, setList] = useState<AccountModerationListResponse | null>(null);
   const [loading, setLoading] = useState(true);

@@ -133,6 +133,24 @@ class ServicePaymentConfirmationObserver(PaymentLifecycleObserver):
         record = _lock_service_record(db, attempt.modalidad, attempt.solicitud_id)
         if record is None:
             return
+        current_req_state = state_key(getattr(record, "estado", None) or "")
+        if current_req_state in {"CANCELADA", "RECHAZADA"}:
+            db.flush()
+            from app.digital_payments_service import SqlAlchemyDigitalPaymentRepository
+            from app.digital_refund_service import DigitalRefundService
+            from app.payment_gateway_adapters import get_payment_gateway
+
+            DigitalRefundService(
+                db,
+                SqlAlchemyDigitalPaymentRepository(db),
+                get_payment_gateway(),
+            ).initiate_full_refund(
+                attempt.modalidad,
+                str(record.id),
+                cliente_uid=attempt.cliente_uid,
+                moment=moment,
+            )
+            return
         external_ref = (attempt.payment_intent_id or attempt.referencia_pasarela or attempt.referencia_interna).strip()
 
         if attempt.concepto == PaymentConcept.BASE.value:

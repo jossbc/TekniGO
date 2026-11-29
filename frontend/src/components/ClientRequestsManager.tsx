@@ -1493,14 +1493,27 @@ export default function ClientRequestsManager({
                           )}
                         </p>
                       )}
-                      {detail.seguimiento_recepcion?.plazo_resena_vence_tegucigalpa && (
-                        <p style={{ fontSize: "0.84rem", color: "#0f766e", margin: "4px 0 0" }}>
-                          <strong>Plazo independiente de 48h para reseña:</strong> habilitado hasta el{" "}
-                          {formatDateTimeTegucigalpa(
-                            detail.seguimiento_recepcion.plazo_resena_vence_tegucigalpa,
-                          )}
-                        </p>
-                      )}
+                      {(() => {
+                        const normDetailId = (detail.id || "").trim().toLowerCase();
+                        const localReview = reviewedState[detail.id] ?? reviewedState[normDetailId];
+                        const miResenaEnviada = Boolean(detail.mi_resena_enviada || localReview?.sent);
+                        const evaluacionCerrada = Boolean(detail.evaluacion_cerrada || localReview?.closed);
+                        if (
+                          !detail.seguimiento_recepcion?.plazo_resena_vence_tegucigalpa ||
+                          miResenaEnviada ||
+                          evaluacionCerrada
+                        ) {
+                          return null;
+                        }
+                        return (
+                          <p style={{ fontSize: "0.84rem", color: "#0f766e", margin: "4px 0 0" }}>
+                            <strong>Plazo independiente de 48h para reseña:</strong> habilitado hasta el{" "}
+                            {formatDateTimeTegucigalpa(
+                              detail.seguimiento_recepcion.plazo_resena_vence_tegucigalpa,
+                            )}
+                          </p>
+                        );
+                      })()}
                     </div>
                     ) : !detail.seguimiento_recepcion?.incidencia_abierta &&
                     !(

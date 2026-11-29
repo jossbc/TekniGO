@@ -372,6 +372,12 @@ class DigitalPaymentIntentService:
         if record.cliente_id != user.firebase_uid:
             raise DigitalPaymentForbiddenError("Solo el cliente propietario puede iniciar el pago de esta solicitud.")
 
+        current_req_state = (getattr(record, "estado", None) or "").strip().upper()
+        if current_req_state in {"CANCELADA", "RECHAZADA", "COMPLETADA"}:
+            raise DigitalPaymentConflictError(
+                f"No se puede iniciar el pago porque la solicitud ya se encuentra en estado {current_req_state.lower()}."
+            )
+
         expected_amount = _resolve_expected_amount_hnl(
             self._db,
             modalidad=resolved_mod,

@@ -7,6 +7,7 @@ import { createDigitalPaymentIntent } from "../lib/digitalPayments";
 import { createDirectRequest, estimateBudget } from "../lib/directRequests";
 import { PaymentMethodSelector, type MetodoPago } from "./PaymentMethodSelector";
 import { Button } from "./ui";
+import SingleSectorDropdown from "./SingleSectorDropdown"
 interface DirectRequestFormProps {
   tecnicoId: string;
   coverageZones: CoverageZone[];
@@ -192,20 +193,14 @@ export const DirectRequestForm: React.FC<DirectRequestFormProps> = ({ tecnicoId,
             </label>
             <label className="field">
               Sector
-              <select
-                required
-                value={sectorPreset}
-                onChange={(e) => setSectorPreset(e.target.value)}
-                disabled={!municipio}
-              >
-                <option value="" disabled>
-                  {municipio ? "Selecciona un sector" : "Primero elige un municipio"}
-                </option>
-                {availableSectors.map((sec) => (
-                  <option key={sec} value={sec}>{sec}</option>
-                ))}
-                <option value="__OTRO__">+ Otro sector (escribir manualmente)...</option>
-              </select>
+                          <SingleSectorDropdown
+              disabled={!municipio}
+              value={sectorPreset}
+              placeholder={municipio ? "Selecciona un sector" : "Primero elige un municipio"}
+              otherLabel="+ Otro sector (escribir manualmente)..."
+              options={availableSectors.map((sec) => ({ value: sec, label: sec }))}
+              onChange={(val) => setSectorPreset(val)}
+            />
               {sectorPreset === "__OTRO__" && (
                 <input
                   type="text"

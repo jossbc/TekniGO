@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { User } from "firebase/auth";
 import { Star, X, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "./ui";
@@ -61,6 +61,18 @@ export default function ReviewModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [submittedResponse, setSubmittedResponse] = useState<SubmitReviewResponse | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (typeof el.showModal === "function" && !el.open) {
+      el.showModal();
+    }
+    return () => {
+      if (el.open) el.close();
+    };
+  }, []);
 
   const chips = rolEvaluador === "CLIENTE" ? TECHNICIAN_HIGHLIGHT_CHIPS : CLIENT_HIGHLIGHT_CHIPS;
   const isTargetTech = rolEvaluador === "CLIENTE";
@@ -110,33 +122,41 @@ export default function ReviewModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      style={{
-        position: "fixed",
-        inset: 0,
-        backgroundColor: "rgba(15, 23, 42, 0.65)",
-        backdropFilter: "blur(4px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 9999,
-        padding: "1rem",
-      }}
-      role="dialog"
+    <dialog
+      ref={dialogRef}
+      className="review-modal-dialog"
       aria-modal="true"
       aria-labelledby="review-modal-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      style={{
+        margin: "auto",
+        padding: 0,
+        border: "none",
+        background: "transparent",
+        width: "min(520px, calc(100vw - 2rem))",
+        maxWidth: "100%",
+        maxHeight: "90vh",
+        overflow: "visible",
+      }}
     >
       <div
         className="account-card"
         style={{
           width: "100%",
-          maxWidth: "520px",
+          maxHeight: "90vh",
+          overflowY: "auto",
           background: "#fff",
           borderRadius: "1.25rem",
           boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-          padding: "2rem",
+          padding: "1.75rem",
           position: "relative",
+          boxSizing: "border-box",
           animation: "fadeIn 0.2s ease-out",
         }}
       >
@@ -387,7 +407,7 @@ export default function ReviewModal({
           </form>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }
 

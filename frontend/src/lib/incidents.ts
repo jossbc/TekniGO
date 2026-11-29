@@ -32,6 +32,8 @@ export interface IncidentTicket {
   reportante_nombre: string;
   rol_reportante: "CLIENTE" | "TECNICO";
   contraparte_uid: string;
+  contraparte_nombre?: string | null;
+  contraparte_correo?: string | null;
   tipo: TipoIncidencia;
   motivo: string;
   prioridad: PrioridadTicket;

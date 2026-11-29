@@ -110,7 +110,7 @@ class ClientVoluntaryAfterAcceptanceRule(CancellationRule):
                 and ctx.previous_state in POST_ACCEPTANCE_STATES)
 
     def decide(self, ctx):
-        if ctx.scheduled_at - ctx.now >= self._free_window:
+        if ctx.previous_state == "ACEPTADA" and ctx.scheduled_at - ctx.now >= self._free_window:
             return CancellationDecision(rule="CLIENTE_CON_ANTICIPACION", counts_fault=False)
         return CancellationDecision(
             rule="CLIENTE_TARDIA", counts_fault=True, responsible_role="CLIENTE",

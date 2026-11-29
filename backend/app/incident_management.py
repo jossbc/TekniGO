@@ -226,7 +226,10 @@ def create_incident_ticket(
         "autor_rol": rol_reportante,
         "accion": "CREACION_TICKET",
         "observaciones": payload.motivo.strip(),
-        "evidencias": list(payload.evidencias),
+        "evidencias": [
+            ("archivo_adjunto" if ev.startswith("data:") else ev)
+            for ev in payload.evidencias
+        ],
     }
 
     ticket_data = {
@@ -377,6 +380,33 @@ PRIORITY_WEIGHTS = {
     PrioridadTicketEnum.NORMAL.value: 1,
 }
 
+def _get_cycle_sibling_tickets(ticket: dict[str, Any]) -> list[dict[str, Any]]:
+    """Devuelve solo los tickets de la misma solicitud pertenecientes al mismo ciclo de incidencia."""
+    solicitud_id = ticket.get("solicitud_id")
+    sibling_ids = _TICKETS_BY_SERVICE.get(solicitud_id, [])
+    all_siblings = [_INCIDENT_TICKETS[sid] for sid in sibling_ids if sid in _INCIDENT_TICKETS]
+
+    active_states = {EstadoTicketEnum.ABIERTO.value, EstadoTicketEnum.EN_REVISION.value}
+    if ticket.get("estado") in active_states:
+        cycle = [t for t in all_siblings if t.get("estado") in active_states]
+    else:
+        res_ts = (ticket.get("resolucion_final") or {}).get("resuelto_en")
+        if res_ts:
+            cycle = [
+                t
+                for t in all_siblings
+                if t.get("estado") not in active_states
+                and (t.get("resolucion_final") or {}).get("resuelto_en") == res_ts
+            ]
+        else:
+            cycle = [ticket]
+
+    if not any(t.get("ticket_id") == ticket.get("ticket_id") for t in cycle):
+        cycle.append(ticket)
+
+    cycle.sort(key=lambda t: t.get("creado_en") or "", reverse=True)
+    return cycle
+
 
 def list_admin_incident_inbox(
     claims: dict,
@@ -431,13 +461,11 @@ def list_admin_incident_inbox(
         reverse=True,
     )
 
-    # Detecta si la misma solicitud tiene reporte de ambas partes (Cliente y Técnico)
+    # Detecta si el ciclo actual de esa solicitud tiene reporte de ambas partes (Cliente y Técnico)
     for ticket in tickets:
-        solicitud_id = ticket.get("solicitud_id")
-        sibling_ids = _TICKETS_BY_SERVICE.get(solicitud_id, [])
-        roles = {_INCIDENT_TICKETS[sid].get("rol_reportante") for sid in sibling_ids if sid in _INCIDENT_TICKETS}
+        cycle_siblings = _get_cycle_sibling_tickets(ticket)
+        roles = {t.get("rol_reportante") for t in cycle_siblings}
         ticket["es_disputa_cruzada"] = ("CLIENTE" in roles and "TECNICO" in roles)
-
     return tickets
 
 
@@ -478,17 +506,23 @@ def get_incident_ticket_detail(
         if user.firebase_uid != ticket["reportante_uid"]:
             sanitized["evidencias_privadas"] = []
         return sanitized
-    # Patrón Facade / Composite: Si es administrador, enlaza las dos caras de la moneda y unifica el historial
+    # Patrón Facade / Composite: Si es administrador, enlaza las dos caras del mismo ciclo de incidencia
     solicitud_id = ticket.get("solicitud_id")
-    sibling_ids = _TICKETS_BY_SERVICE.get(solicitud_id, [])
-    sibling_tickets = [_INCIDENT_TICKETS[sid] for sid in sibling_ids if sid in _INCIDENT_TICKETS]
+    all_sibling_ids = _TICKETS_BY_SERVICE.get(solicitud_id, [])
+    all_siblings = [_INCIDENT_TICKETS[sid] for sid in all_sibling_ids if sid in _INCIDENT_TICKETS]
+    cycle_tickets = _get_cycle_sibling_tickets(ticket)
 
-    reporte_cliente = next((t for t in sibling_tickets if t.get("rol_reportante") == "CLIENTE"), None)
-    reporte_tecnico = next((t for t in sibling_tickets if t.get("rol_reportante") == "TECNICO"), None)
+    if ticket.get("rol_reportante") == "CLIENTE":
+        reporte_cliente = ticket
+        reporte_tecnico = next((t for t in cycle_tickets if t.get("rol_reportante") == "TECNICO"), None)
+    else:
+        reporte_tecnico = ticket
+        reporte_cliente = next((t for t in cycle_tickets if t.get("rol_reportante") == "CLIENTE"), None)
 
+    # Historial inmutable: conserva TODAS las actuaciones históricas de esta solicitud
     actuaciones_unificadas: list[dict[str, Any]] = []
     seen_actuaciones: set[str] = set()
-    for sibling in sibling_tickets:
+    for sibling in all_siblings:
         for act in sibling.get("historial_actuaciones", []):
             act_id = act.get("actuacion_id")
             if act_id and act_id in seen_actuaciones:
@@ -503,7 +537,26 @@ def get_incident_ticket_detail(
     full_ticket["es_disputa_cruzada"] = bool(reporte_cliente and reporte_tecnico)
     full_ticket["reporte_cliente"] = reporte_cliente
     full_ticket["reporte_tecnico"] = reporte_tecnico
-    full_ticket["tickets_solicitud"] = sibling_tickets
+    full_ticket["tickets_solicitud"] = cycle_tickets
+    contraparte_uid = ticket.get("contraparte_uid")
+    contraparte_user = None
+    if contraparte_uid:
+        contraparte_user = db.scalar(select(User).where(User.firebase_uid == contraparte_uid))
+        if contraparte_user is None:
+            try:
+                contraparte_user = db.get(User, uuid.UUID(str(contraparte_uid)))
+            except ValueError:
+                contraparte_user = None
+
+    full_ticket = dict(ticket)
+    full_ticket["contraparte_nombre"] = contraparte_user.nombre_completo if contraparte_user else None
+    full_ticket["contraparte_correo"] = contraparte_user.correo if contraparte_user else None
+    full_ticket["historial_actuaciones"] = actuaciones_unificadas
+    full_ticket["es_disputa_cruzada"] = bool(reporte_cliente and reporte_tecnico)
+    full_ticket["reporte_cliente"] = reporte_cliente
+    full_ticket["reporte_tecnico"] = reporte_tecnico
+    full_ticket["tickets_solicitud"] = cycle_tickets
+    return full_ticket
     return full_ticket
 
 
@@ -617,7 +670,9 @@ def _apply_resolution_effect(
         try:
             _, record = _find_locked_request(db, solicitud_id)
             reception = get_service_reception_tracking(solicitud_id, record=record)
-            record.estado = "Completada"
+            from app.request_states import transition_request
+
+            transition_request(db, record, "COMPLETADA", role="ADMIN", uid=admin_user.firebase_uid, now=eval_now)
             if hasattr(record, "pendiente_recepcion"):
                 record.pendiente_recepcion = False
 
@@ -653,12 +708,17 @@ def _apply_resolution_effect(
         except HTTPException:
             return {"servicio_modificado": False, "motivo": "No se pudo bloquear la solicitud para cierre"}
 
-    # Estrategia 2: CANCELAR_SERVICIO
-    if decision == DecisionResolucionEnum.CANCELAR_SERVICIO:
+    # Estrategia 2: CANCELAR_SERVICIO o CONCILIACION_REEMBOLSO
+    if decision in {DecisionResolucionEnum.CANCELAR_SERVICIO, DecisionResolucionEnum.CONCILIACION_REEMBOLSO}:
         try:
             _, record = _find_locked_request(db, solicitud_id)
             reception = get_service_reception_tracking(solicitud_id, record=record)
-            record.estado = "Cancelada"
+            from app.digital_payments_service import SqlAlchemyDigitalPaymentRepository
+            from app.digital_refund_service import DigitalRefundService
+            from app.payment_gateway_adapters import get_payment_gateway
+            from app.request_states import transition_request
+
+            transition_request(db, record, "CANCELADA", role="ADMIN", uid=admin_user.firebase_uid, now=eval_now)
             if hasattr(record, "pendiente_recepcion"):
                 record.pendiente_recepcion = False
 
@@ -666,6 +726,9 @@ def _apply_resolution_effect(
                 {
                     "completada": False,
                     "incidencia_abierta": False,
+                    "tecnico_reporto_incidencia": False,
+                    "cliente_reporto_incidencia": False,
+                    "es_disputa_cruzada": False,
                     "cierre_automatico_detenido": True,
                     "liberacion_fondos_retenida": True,
                     "acuerdo_inmutable": True,
@@ -673,12 +736,26 @@ def _apply_resolution_effect(
                 }
             )
             _save_tracking(record, reception)
+            DigitalRefundService(
+                db,
+                SqlAlchemyDigitalPaymentRepository(db),
+                get_payment_gateway(),
+            ).initiate_full_refund(
+                modalidad,
+                str(record.id),
+                cliente_uid=record.cliente_id,
+                moment=eval_now,
+            )
             db.commit()
             db.refresh(record)
             from app.chat_realtime import notify_conversation_closed_sync
 
             notify_conversation_closed_sync(modalidad, str(record.id), estado="CANCELADA")
-            return {"servicio_modificado": True, "nuevo_estado": "CANCELADA"}
+            return {
+                "servicio_modificado": True,
+                "nuevo_estado": "CANCELADA",
+                "conciliacion_reembolso": decision == DecisionResolucionEnum.CONCILIACION_REEMBOLSO,
+            }
         except HTTPException:
             return {"servicio_modificado": False, "motivo": "No se pudo bloquear la solicitud para cancelación"}
 
@@ -690,6 +767,9 @@ def _apply_resolution_effect(
             reception.update(
                 {
                     "incidencia_abierta": False,
+                    "tecnico_reporto_incidencia": False,
+                    "cliente_reporto_incidencia": False,
+                    "es_disputa_cruzada": False,
                     "cierre_automatico_detenido": False,
                     "liberacion_fondos_retenida": False,
                 }

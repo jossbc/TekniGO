@@ -29,9 +29,136 @@ const hondurasDate = new Intl.DateTimeFormat("es-HN", {
   dateStyle: "medium", timeStyle: "short", timeZone: "America/Tegucigalpa",
 });
 
-function formatIncidentDate(value: string) {
+function formatIncidentDate(value?: string | null) {
+  if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : hondurasDate.format(date);
+}
+
+function parseDataUrlEvidence(ev: string): { mime: string; name: string; base64: string } | null {
+  const match = ev.match(/^data:([^;]*)(?:;name=([^;]+))?;base64,(.+)$/);
+  if (!match) return null;
+  const mime = match[1] || "application/octet-stream";
+  let name = mime.startsWith("image/")
+    ? "evidencia.png"
+    : mime === "application/pdf"
+      ? "evidencia.pdf"
+      : "evidencia";
+  if (match[2]) {
+    try {
+      name = decodeURIComponent(match[2]);
+    } catch {
+      name = match[2];
+    }
+  }
+  return { mime, name, base64: match[3] };
+}
+
+function openEvidenceFile(ev: string) {
+  if (/^https?:\/\//i.test(ev)) {
+    window.open(ev, "_blank", "noopener,noreferrer");
+    return;
+  }
+  const parsed = parseDataUrlEvidence(ev);
+  if (!parsed) return;
+
+  const binary = atob(parsed.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: parsed.mime });
+  const blobUrl = URL.createObjectURL(blob);
+
+  // Imágenes y PDFs se abren en una pestaña nueva; DOC/DOCX se descargan con su nombre original
+  if (parsed.mime.startsWith("image/") || parsed.mime === "application/pdf") {
+    window.open(blobUrl, "_blank", "noopener,noreferrer");
+  } else {
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = parsed.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+}
+
+function renderEvidenceList(evidencias: string[] | undefined, altPrefix: string) {
+  if (!evidencias || evidencias.length === 0) {
+    return <span style={{ color: "#64748b" }}> Ninguna adjunta.</span>;
+  }
+  return (
+    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
+      {evidencias.map((ev, i) => {
+        const parsed = parseDataUrlEvidence(ev);
+        const isDataImage = Boolean(parsed?.mime.startsWith("image/"));
+        const isHttpUrl = /^https?:\/\//i.test(ev);
+        const isHttpImage = isHttpUrl && /\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(ev);
+
+        if (isDataImage || isHttpImage) {
+          const imgSrc = parsed ? `data:${parsed.mime};base64,${parsed.base64}` : ev;
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => openEvidenceFile(ev)}
+              style={{
+                border: "1px solid #cbd5e1",
+                borderRadius: "6px",
+                padding: "3px",
+                background: "#fff",
+                cursor: "pointer",
+              }}
+            >
+              <img
+                src={imgSrc}
+                alt={`${altPrefix} ${i + 1}`}
+                style={{ width: "110px", height: "80px", objectFit: "cover", borderRadius: "4px", display: "block" }}
+              />
+              <span style={{ fontSize: "10px", color: "#2563eb", display: "block", textAlign: "center", marginTop: "2px", fontWeight: 600 }}>
+                Abrir imagen
+              </span>
+            </button>
+          );
+        }
+
+        if (parsed || isHttpUrl) {
+          const label = parsed ? parsed.name : ev;
+          const actionText = parsed && !parsed.mime.includes("pdf") ? "Descargar" : "Abrir";
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => openEvidenceFile(ev)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                background: "#fff",
+                color: "#1d4ed8",
+                padding: "5px 10px",
+                borderRadius: "6px",
+                border: "1px solid #bfdbfe",
+                cursor: "pointer",
+                fontSize: "12px",
+                fontWeight: 600,
+              }}
+            >
+              {actionText}: {label}
+            </button>
+          );
+        }
+
+        // Referencia de texto plano (ej. tickets antiguos donde solo se guardó el nombre)
+        return (
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", background: "#fff", padding: "4px 8px", borderRadius: "4px", border: "1px solid #cbd5e1" }}>
+            <code>{ev}</code>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function AdminIncidentsManager({ user }: { user: User }) {
@@ -339,9 +466,14 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                   <div><strong>Solicitud ID:</strong> {selectedDetail.solicitud_id}</div>
                   <div><strong>Modalidad:</strong> {selectedDetail.modalidad}</div>
                   <div><strong>Reportante:</strong> {selectedDetail.reportante_nombre} ({selectedDetail.rol_reportante})</div>
-                  <div><strong>Contraparte UID:</strong> <code>{selectedDetail.contraparte_uid}</code></div>
+                  <div>
+                    <strong>Contraparte ({selectedDetail.rol_reportante === "CLIENTE" ? "Técnico" : "Cliente"}):</strong>{" "}
+                    {selectedDetail.contraparte_nombre
+                      ? `${selectedDetail.contraparte_nombre}${selectedDetail.contraparte_correo ? ` (${selectedDetail.contraparte_correo})` : ""}`
+                      : <code>{selectedDetail.contraparte_uid}</code>}
+                  </div>
                   <div><strong>Estado del servicio al reportar:</strong> {selectedDetail.estado_servicio_al_reportar}</div>
-                  <div><strong>Creado (Tegucigalpa):</strong> {selectedDetail.creado_en_tegucigalpa}</div>
+                  <div><strong>Creado (Tegucigalpa):</strong> {formatIncidentDate(selectedDetail.creado_en_tegucigalpa)}</div>
                 </div>
 
                                 {/* Paso 3.2: Comparativa bilateral: Las dos caras de la moneda */}
@@ -357,7 +489,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                       <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "14px" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                           <strong style={{ color: "#1e40af" }}>Versión del Cliente</strong>
-                          <span style={{ fontSize: "11px", color: "#64748b" }}>{selectedDetail.reporte_cliente?.creado_en_tegucigalpa}</span>
+                          <span style={{ fontSize: "11px", color: "#64748b" }}>{formatIncidentDate(selectedDetail.reporte_cliente?.creado_en_tegucigalpa)}</span>
                         </div>
                         <div style={{ fontSize: "12px", color: "#1e3a8a", fontWeight: 600, marginBottom: "4px" }}>
                           Tipo: {selectedDetail.reporte_cliente?.tipo.replace(/_/g, " ")}
@@ -367,33 +499,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                         </p>
                         <div style={{ marginTop: "10px", fontSize: "12px" }}>
                           <strong>Evidencias privadas:</strong>
-                          {(!selectedDetail.reporte_cliente?.evidencias_privadas || selectedDetail.reporte_cliente.evidencias_privadas.length === 0) ? (
-                            <span style={{ color: "#64748b" }}> Ninguna adjunta.</span>
-                          ) : (
-                            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
-                              {selectedDetail.reporte_cliente.evidencias_privadas.map((ev, i) => {
-                                const isImg = ev.startsWith("data:image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(ev);
-                                return isImg ? (
-                                  <div key={i} style={{ border: "1px solid #cbd5e1", borderRadius: "6px", padding: "3px", background: "#fff" }}>
-                                    <img
-                                      src={ev}
-                                      alt={`Evidencia cliente ${i + 1}`}
-                                      style={{ width: "110px", height: "80px", objectFit: "cover", borderRadius: "4px", display: "block", cursor: "pointer" }}
-                                      onClick={() => {
-                                        const w = window.open("");
-                                        w?.document.write(`<img src="${ev}" style="max-width:100%; height:auto;" />`);
-                                      }}
-                                    />
-                                    <span style={{ fontSize: "10px", color: "#64748b", display: "block", textAlign: "center", marginTop: "2px" }}>Ver foto</span>
-                                  </div>
-                                ) : (
-                                <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", background: "#fff", padding: "4px 8px", borderRadius: "4px", border: "1px solid #cbd5e1" }}>
-                                    <code>{ev}</code>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
+                          {renderEvidenceList(selectedDetail.reporte_cliente?.evidencias_privadas, "Evidencia cliente")}
                         </div>
                       </div>
 
@@ -401,7 +507,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                       <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "8px", padding: "14px" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
                           <strong style={{ color: "var(--ink, #18263b)" }}>Versión del Técnico</strong>
-                          <span style={{ fontSize: "11px", color: "#64748b" }}>{selectedDetail.reporte_tecnico?.creado_en_tegucigalpa}</span>
+                          <span style={{ fontSize: "11px", color: "#64748b" }}>{formatIncidentDate(selectedDetail.reporte_tecnico?.creado_en_tegucigalpa)}</span>
                         </div>
                         <div style={{ fontSize: "12px", color: "#334155", fontWeight: 600, marginBottom: "4px" }}>
                           Tipo: {selectedDetail.reporte_tecnico?.tipo.replace(/_/g, " ")}
@@ -416,33 +522,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                         </p>
                         <div style={{ marginTop: "10px", fontSize: "12px" }}>
                           <strong>Evidencias privadas:</strong>
-                          {(!selectedDetail.reporte_tecnico?.evidencias_privadas || selectedDetail.reporte_tecnico.evidencias_privadas.length === 0) ? (
-                            <span style={{ color: "#64748b" }}> Ninguna adjunta.</span>
-                          ) : (
-                            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
-                              {selectedDetail.reporte_tecnico.evidencias_privadas.map((ev, i) => {
-                                const isImg = ev.startsWith("data:image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(ev);
-                                return isImg ? (
-                                  <div key={i} style={{ border: "1px solid #cbd5e1", borderRadius: "6px", padding: "3px", background: "#fff" }}>
-                                    <img
-                                      src={ev}
-                                      alt={`Evidencia técnico ${i + 1}`}
-                                      style={{ width: "110px", height: "80px", objectFit: "cover", borderRadius: "4px", display: "block", cursor: "pointer" }}
-                                      onClick={() => {
-                                        const w = window.open("");
-                                        w?.document.write(`<img src="${ev}" style="max-width:100%; height:auto;" />`);
-                                      }}
-                                    />
-                                    <span style={{ fontSize: "10px", color: "#64748b", display: "block", textAlign: "center", marginTop: "2px" }}>Ver foto</span>
-                                  </div>
-                                ) : (
-                                <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", background: "#fff", padding: "4px 8px", borderRadius: "4px", border: "1px solid #cbd5e1" }}>
-                                    <code>{ev}</code>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
+                          {renderEvidenceList(selectedDetail.reporte_tecnico?.evidencias_privadas, "Evidencia técnico")}
                         </div>
                       </div>
                     </div>
@@ -456,33 +536,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                     </p>
                     <div style={{ marginTop: "10px", fontSize: "12px" }}>
                       <strong>Evidencias privadas:</strong>
-                      {(!selectedDetail.evidencias_privadas || selectedDetail.evidencias_privadas.length === 0) ? (
-                        <span style={{ color: "#64748b" }}> Ninguna adjunta.</span>
-                      ) : (
-                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
-                          {selectedDetail.evidencias_privadas.map((ev, i) => {
-                            const isImg = ev.startsWith("data:image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(ev);
-                            return isImg ? (
-                              <div key={i} style={{ border: "1px solid #cbd5e1", borderRadius: "6px", padding: "3px", background: "#fff" }}>
-                                <img
-                                  src={ev}
-                                  alt={`Evidencia ${i + 1}`}
-                                  style={{ width: "110px", height: "80px", objectFit: "cover", borderRadius: "4px", display: "block", cursor: "pointer" }}
-                                  onClick={() => {
-                                    const w = window.open("");
-                                    w?.document.write(`<img src="${ev}" style="max-width:100%; height:auto;" />`);
-                                  }}
-                                />
-                                <span style={{ fontSize: "10px", color: "#64748b", display: "block", textAlign: "center", marginTop: "2px" }}>Ver foto</span>
-                              </div>
-                            ) : (
-                                <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", background: "#fff", padding: "4px 8px", borderRadius: "4px", border: "1px solid #cbd5e1" }}>
-                                    <code>{ev}</code>
-                                  </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                      {renderEvidenceList(selectedDetail.evidencias_privadas, "Evidencia")}
                     </div>
                     <p style={{ fontSize: "12px", color: "#64748b", marginTop: "8px" }}>
                       La contraparte ({selectedDetail.rol_reportante === "CLIENTE" ? "Técnico" : "Cliente"}) aún no ha registrado un reporte o descargo formal sobre este servicio.
@@ -507,7 +561,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, color: "#1e293b" }}>
                           <span>[{act.autor_rol}] {act.accion}</span>
-                          <span style={{ fontSize: "12px", color: "#64748b" }}>{act.instante_tegucigalpa}</span>
+                          <span style={{ fontSize: "12px", color: "#64748b" }}>{formatIncidentDate(act.instante_tegucigalpa)}</span>
                         </div>
                         <p style={{ margin: "4px 0 0", color: "#334155" }}>{act.observaciones}</p>
                       </div>
@@ -577,7 +631,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                           <option value="DESBLOQUEAR_CONFIRMACION">DESBLOQUEAR CONFIRMACIÓN (Permitir continuar cierre o reprogramar)</option>
                           <option value="COMPLETAR_SERVICIO">COMPLETAR SERVICIO (Validar trabajo y liberar fondos)</option>
                           <option value="CANCELAR_SERVICIO">CANCELAR SERVICIO (Reversión sin penalización indebida)</option>
-                          <option value="SUSPENDER_USUARIO">SUSPENDER USUARIO (Sanción por riesgo grave o dolo)</option>
+                          <option value="SUSPENDER_USUARIO">SUSPENDER USUARIO (Registrar dictamen y pasar a Cuentas para aplicar suspensión)</option>
                           <option value="CONCILIACION_REEMBOLSO">CONCILIACION DE REEMBOLSO (Acuerdo sin declarar pagos no confirmados)</option>
                         </select>
                       </div>
@@ -646,8 +700,22 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                     <div style={{ fontWeight: 700, color: "#166534", marginBottom: "4px" }}>
                       Ticket resuelto bajo dictamen: {selectedDetail.resolucion_final?.decision}
                     </div>
-                    <div><strong>Fecha:</strong> {selectedDetail.resolucion_final?.resuelto_en_tegucigalpa}</div>
+                    <div><strong>Fecha:</strong> {formatIncidentDate(selectedDetail.resolucion_final?.resuelto_en_tegucigalpa)}</div>
                     <div><strong>Observaciones:</strong> {selectedDetail.resolucion_final?.observaciones}</div>
+                    {selectedDetail.resolucion_final?.suspension_vinculada && (
+                      <div style={{ marginTop: "10px" }}>
+                        <a
+                          href={`/admin?tab=accounts&q=${encodeURIComponent(
+                            selectedDetail.contraparte_correo || selectedDetail.contraparte_nombre || "",
+                          )}`}
+                          className="button button-outline"
+                          style={{ display: "inline-flex", width: "auto", fontSize: "13px" }}
+                        >
+                          Ir a Cuentas y Suspensiones
+                          {selectedDetail.contraparte_nombre ? ` (${selectedDetail.contraparte_nombre})` : ""}
+                        </a>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

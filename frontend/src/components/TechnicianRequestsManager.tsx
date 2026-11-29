@@ -759,22 +759,16 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
                     </Button>
                   )}
 
-                  {normalizedState === "ACEPTADA" && (
+                  {normalizedState === "ACEPTADA" && !req.incidencia_abierta && (
                     <>
-                      {(req as any).tecnico_reporto_incidencia ? (
-                        <Button type="button" className="button-outline" disabled>
-                          <CheckCircle2 size={14} color="#16a34a" /> Reporte enviado (En revisión)
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          className="button-outline"
-                          style={{ color: "#c23d3d", borderColor: "#f5b5b5" }}
-                          onClick={() => setReportIncidentSolicitudId(req.id)}
-                        >
-                          <AlertTriangle size={14} /> Reportar incidencia o justificación
-                        </Button>
-                      )}
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        style={{ color: "#c23d3d", borderColor: "#f5b5b5" }}
+                        onClick={() => setReportIncidentSolicitudId(req.id)}
+                      >
+                        <AlertTriangle size={14} /> Reportar incidencia o justificación
+                      </Button>
                       <Button
                         type="button"
                         className="button-outline"
@@ -787,20 +781,14 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
 
                   {normalizedState === "EN_PROCESO" && !isPendingReception && !req.incidencia_abierta && (
                     <>
-                      {(req.incidencia as any)?.reportante_rol === "TECNICO" ? (
-                        <Button type="button" className="button-outline" disabled>
-                          <CheckCircle2 size={14} color="#16a34a" /> Justificación enviada (En revisión)
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          className="button-outline"
-                          style={{ color: "#c23d3d", borderColor: "#f5b5b5" }}
-                          onClick={() => setReportIncidentSolicitudId(req.id)}
-                        >
-                          <AlertTriangle size={14} /> Reportar incidencia / justificación
-                        </Button>
-                      )}
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        style={{ color: "#c23d3d", borderColor: "#f5b5b5" }}
+                        onClick={() => setReportIncidentSolicitudId(req.id)}
+                      >
+                        <AlertTriangle size={14} /> Reportar incidencia / justificación
+                      </Button>
                       <Button
                         type="button"
                         className="button-outline"
@@ -810,6 +798,20 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
                       </Button>
                     </>
                   )}
+
+                  {req.incidencia_abierta &&
+                    ["ACEPTADA", "EN_PROCESO"].includes(normalizedState) &&
+                    !(req as any).tecnico_reporto_incidencia &&
+                    (req.incidencia as any)?.reportante_rol !== "TECNICO" && (
+                      <Button
+                        type="button"
+                        className="button-outline"
+                        style={{ color: "#dc2626", borderColor: "#fca5a5", fontWeight: 700 }}
+                        onClick={() => setReportIncidentSolicitudId(req.id)}
+                      >
+                        <AlertTriangle size={14} /> Registrar tu versión o descargo
+                      </Button>
+                    )}
 
                   {(() => {
                     if (normalizedState !== "COMPLETADA") return null;
@@ -857,7 +859,11 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
                   </div>
                 )}
 
-                {normalizedState === "COMPLETADA" && <ServiceReceipt user={user} requestId={req.id} />}
+                {normalizedState === "COMPLETADA" && (
+                  <div style={{ flexBasis: "100%", minWidth: 0, marginTop: "8px" }}>
+                    <ServiceReceipt user={user} requestId={req.id} />
+                  </div>
+                )}
 
                 {isChatEnabledForState(req.estado) && openChatId === req.id && (
                   <div style={{ flexBasis: "100%", marginTop: "8px" }}>
@@ -901,7 +907,10 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
           solicitud_id={ratingTarget.solicitud_id}
           evaluadoNombre={ratingTarget.cliente_nombre}
           rolEvaluador="TECNICO"
-          onClose={() => setRatingTarget(null)}
+          onClose={() => {
+            setRatingTarget(null);
+            setRefreshTick((v) => v + 1);
+          }}
           onSuccess={(res) => {
             const targetId = ratingTarget.solicitud_id;
             const normTargetId = targetId.trim().toLowerCase();
@@ -921,7 +930,7 @@ export function TechnicianRequestsManager({ user, initialRequestId = "" }: { use
               ),
             );
             setActionNotice(res.mensaje);
-            setRefreshTick((v) => v + 1);
+           
           }}
         />
       )}
