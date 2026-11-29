@@ -7,6 +7,7 @@ import {
   type SettlementSummary,
 } from '../lib/settlements'
 import { Button, Field } from './ui'
+import { RecordPagination, useRecordPage } from './RecordPagination'
 
 export default function TechnicianSettlementCard({ user }: { user: User }) {
   const [data, setData] = useState<SettlementSummary | null>(null)
@@ -16,6 +17,7 @@ export default function TechnicianSettlementCard({ user }: { user: User }) {
   const [importe, setImporte] = useState('')
   const [referencia, setReferencia] = useState('')
   const [file, setFile] = useState<File | null>(null)
+  const history = useRecordPage(data?.liquidaciones ?? [])
 
   const load = useCallback(async () => {
     try {
@@ -26,7 +28,14 @@ export default function TechnicianSettlementCard({ user }: { user: User }) {
 
   useEffect(() => { void load() }, [load])
 
-  if (!data) return error ? <p className="alert" role="alert">{error}</p> : null
+  if (!data) return error ? (
+    <section className="account-card">
+      <h2>Liquidar comisiones</h2>
+      <p className="alert" role="alert">{error}</p>
+      <Button type="button" className="button-outline" style={{ width: 'fit-content' }}
+        onClick={() => { setError(''); void load() }}>Reintentar</Button>
+    </section>
+  ) : null
   const hasDebt = Number(data.deuda_vigente) > 0
   if (!hasDebt && !data.restriccion_financiera && !data.liquidaciones.length) return null
 
@@ -91,7 +100,7 @@ export default function TechnicianSettlementCard({ user }: { user: User }) {
       {error && <p className="alert" role="alert">{error}</p>}
       {data.liquidaciones.length > 0 && (
         <ul aria-label="Mis liquidaciones">
-          {data.liquidaciones.map(item => (
+          {history.rows.map(item => (
             <li key={item.id}>
               <strong>{formatLempiras(item.importe_declarado)}</strong> · Ref. {item.referencia} · {settlementStatuses[item.estado]}
               {item.importe_aplicado !== '0.00' && <> · Aplicado {formatLempiras(item.importe_aplicado)}</>}
@@ -100,6 +109,7 @@ export default function TechnicianSettlementCard({ user }: { user: User }) {
           ))}
         </ul>
       )}
+      <RecordPagination {...history.pagination} />
     </section>
   )
 }

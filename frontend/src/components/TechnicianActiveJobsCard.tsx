@@ -8,6 +8,7 @@ import {
   type TechnicianDirectRequest,
 } from "../lib/directRequests";
 import LoadingState from "./LoadingState";
+import { Button } from "./ui";
 
 function normalizeEstado(estado?: string): string {
   return (estado || "").trim().toUpperCase();
@@ -19,6 +20,7 @@ export default function TechnicianActiveJobsCard({ user }: { user: User }) {
   const [jobs, setJobs] = useState<TechnicianDirectRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -42,7 +44,7 @@ export default function TechnicianActiveJobsCard({ user }: { user: User }) {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, attempt]);
 
   if (loading) {
     return (
@@ -84,6 +86,8 @@ export default function TechnicianActiveJobsCard({ user }: { user: User }) {
       {loadError ? (
         <div className="alert" role="alert" style={{ marginTop: "8px" }}>
           <span>{loadError}</span>
+          <Button type="button" className="button-outline" style={{ width: "fit-content", marginTop: 8 }}
+            onClick={() => setAttempt(value => value + 1)}>Reintentar</Button>
         </div>
       ) : jobs.length === 0 ? (
         <div

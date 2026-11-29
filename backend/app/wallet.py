@@ -49,11 +49,15 @@ def _cash_key(modalidad: str, request_id: str) -> str:
     return f"COBRO-EFECTIVO:{modalidad}:{request_id}"
 
 
-def _cash_view(request_id: str, modalidad: str, split: dict, movement: FinancialLedgerEntry | None) -> dict:
+def _cash_view(
+    request_id: str, modalidad: str, split: dict, movement: FinancialLedgerEntry | None,
+    cliente_nombre: str | None,
+) -> dict:
     cash_total = to_money(split["cobrado_efectivo"])
     cash_adjustment = min(cash_total, max(to_money(split["monto_ajuste"]), Decimal("0.00")))
     return {
         "solicitud_id": request_id,
+        "cliente_nombre": cliente_nombre,
         "modalidad": modalidad,
         "efectivo": split["cobrado_efectivo"],
         "digital": split["cobrado_digital"],
@@ -93,7 +97,8 @@ def register_cash_collection(db: Session, uid: str, request_id: str) -> dict:
             "saldo_disponible_resultante": str(available_balance(db, user)),
         },
     )
-    result = _cash_view(str(record.id), modalidad, split, movement)
+    client_name = db.scalar(select(User.nombre_completo).where(User.firebase_uid == record.cliente_id))
+    result = _cash_view(str(record.id), modalidad, split, movement, client_name)
     db.commit()
     return {**result, "reintento_idempotente": repeated}
 
@@ -102,24 +107,40 @@ def cash_history(db: Session, user: User) -> list[dict]:
     services = []
     identities = (user.firebase_uid, str(user.id))
     for modalidad, model in REQUEST_MODELS.items():
-        records = db.scalars(select(model).where(
+        records = db.execute(select(model, User.nombre_completo).outerjoin(
+            User, User.firebase_uid == model.cliente_id,
+        ).where(
             model.tecnico_id.in_(identities), func.upper(func.trim(model.estado)) == "COMPLETADA",
             model.seguimiento_recepcion.is_not(None),
         ))
-        for record in records:
+        for record, client_name in records:
             split = _closure_split(record)
             if split and to_money(split["cobrado_efectivo"]) > 0:
-                services.append((modalidad, record, split))
-    keys = [_cash_key(mode, str(record.id)) for mode, record, _ in services]
+                services.append((modalidad, str(record.id), split, client_name))
+    keys = [_cash_key(mode, request_id) for mode, request_id, _, _ in services]
     movements = {movement.clave_idempotencia: movement for movement in db.scalars(
         select(FinancialLedgerEntry).where(FinancialLedgerEntry.clave_idempotencia.in_(keys))
     )} if keys else {}
     return sorted(
-        [_cash_view(str(record.id), mode, split, movements.get(_cash_key(mode, str(record.id))))
-         for mode, record, split in services],
+        [_cash_view(request_id, mode, split, movements.get(_cash_key(mode, request_id)), client_name)
+         for mode, request_id, split, client_name in services],
         key=lambda item: item["registrado_en"] or "",
         reverse=True,
     )
+
+
+def _ledger_client_names(db: Session, entries: list[FinancialLedgerEntry]) -> dict[tuple[str, str], str]:
+    names = {}
+    for mode, model in REQUEST_MODELS.items():
+        request_ids = {entry.solicitud_id for entry in entries if entry.modalidad == mode}
+        if request_ids:
+            for request_id, client_name in db.execute(
+                select(model.id, User.nombre_completo)
+                .join(User, User.firebase_uid == model.cliente_id)
+                .where(model.id.in_(request_ids))
+            ):
+                names[mode, str(request_id)] = client_name
+    return names
 
 
 @router.get("/users/me/cash-collections")
@@ -146,11 +167,13 @@ def recent_admin_cash_collections(response: Response, claims=Depends(get_current
     admin = _account(db, claims["uid"])
     if not any(role.rol == "ADMIN" for role in admin.roles):
         raise HTTPException(403, "Se requiere el rol administrador.")
-    movements = db.scalars(select(FinancialLedgerEntry).where(
+    movements = list(db.scalars(select(FinancialLedgerEntry).where(
         FinancialLedgerEntry.tipo_movimiento == "COBRO_EFECTIVO",
-    ).order_by(FinancialLedgerEntry.creado_en.desc(), FinancialLedgerEntry.id.desc()).limit(100))
+    ).order_by(FinancialLedgerEntry.creado_en.desc(), FinancialLedgerEntry.id.desc()).limit(100)))
+    names = _ledger_client_names(db, movements)
     return {"cobros": [{
-        **_cash_view(movement.solicitud_id, movement.modalidad, movement.detalle, movement),
+        **_cash_view(movement.solicitud_id, movement.modalidad, movement.detalle, movement,
+                     names.get((movement.modalidad, movement.solicitud_id))),
         "tecnico_uid": movement.detalle["tecnico_id"],
     } for movement in movements]}
 
@@ -168,35 +191,44 @@ def _request_uuid(value: str) -> str:
         raise HTTPException(404, "No se encontró la solicitud.") from None
 
 
-def wallet_overview(db: Session, user: User) -> dict:
+def wallet_summary(db: Session, user: User) -> dict:
+    return {
+        "saldo_disponible": str(available_balance(db, user)),
+        "saldo_retenido_servicios": str(retained_digital_balance_for_technician(db, user)),
+        "comisiones_pendientes": str(outstanding_debt(db, user)),
+    }
+
+
+def wallet_overview(db: Session, user: User, *, include_movements: bool = True) -> dict:
     profile = db.get(TechnicianProfile, user.id)
     settings = db.get(OperationalSettings, 1)
     collections = cash_history(db, user)
     return {
-        "saldo_disponible": str(available_balance(db, user)),
+        **wallet_summary(db, user),
         "saldo_reservado": str(reserved_balance(db, user)),
         "efectivo_recibido": str(sum((Decimal(row["efectivo"]) for row in collections if row["registrado_en"]), Decimal("0.00"))),
-        "comisiones_pendientes": str(outstanding_debt(db, user)),
         "restriccion_financiera": bool(profile and profile.restriccion_financiera),
         "servicios_efectivo_sin_liquidar": int(profile.servicios_efectivo_sin_liquidar or 0) if profile else 0,
         "limite_deuda": str(settings.limite_deuda) if settings and settings.limite_deuda is not None else None,
         "limite_sin_liquidar": settings.limite_sin_liquidar if settings else 5,
-        "movimientos": wallet_movements(db, user),
-        "saldo_retenido_servicios": str(retained_digital_balance_for_technician(db, user)),
+        "movimientos": wallet_movements(db, user) if include_movements else [],
     }
 
 
 def wallet_movements(db: Session, user: User) -> list[dict]:
     rows = []
-    for entry in db.scalars(select(FinancialLedgerEntry).where(
+    entries = list(db.scalars(select(FinancialLedgerEntry).where(
         FinancialLedgerEntry.tipo_movimiento.in_(("CIERRE_SERVICIO", "COBRO_EFECTIVO")),
         FinancialLedgerEntry.detalle["tecnico_id"].as_string().in_((user.firebase_uid, str(user.id))),
-    )):
+    )))
+    names = _ledger_client_names(db, entries)
+    for entry in entries:
         closed = entry.tipo_movimiento == "CIERRE_SERVICIO"
         rows.append({
             "id": entry.id,
             "fecha": format_tegucigalpa_iso(entry.creado_en),
             "servicio": entry.solicitud_id,
+            "cliente_nombre": names.get((entry.modalidad, entry.solicitud_id)),
             "concepto": "Cierre de servicio" if closed else "Efectivo recibido fuera de la plataforma",
             "debito": entry.detalle.get("compensacion_saldo_disponible", "0.00") if closed else "0.00",
             "credito": entry.detalle["credito_digital_tecnico"] if closed else "0.00",
@@ -236,12 +268,24 @@ def wallet_movements(db: Session, user: User) -> list[dict]:
 
 
 @router.get("/users/me/wallet")
-def my_wallet(response: Response, claims=Depends(get_current_user), db: Session = Depends(get_db)):
+def my_wallet(
+    response: Response, claims=Depends(get_current_user), db: Session = Depends(get_db),
+    include_movements: bool = True,
+):
     response.headers["Cache-Control"] = "no-store, private"
     user = _account(db, claims["uid"])
     if not any(role.rol == "TECNICO" for role in user.roles):
         raise HTTPException(403, "Se requiere el rol técnico.")
-    return wallet_overview(db, user)
+    return wallet_overview(db, user, include_movements=include_movements)
+
+
+@router.get("/users/me/wallet/summary")
+def my_wallet_summary(response: Response, claims=Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store, private"
+    user = _account(db, claims["uid"])
+    if not any(role.rol == "TECNICO" for role in user.roles):
+        raise HTTPException(403, "Se requiere el rol técnico.")
+    return wallet_summary(db, user)
 
 
 @router.get("/admin/technicians/{technician_uid}/wallet")

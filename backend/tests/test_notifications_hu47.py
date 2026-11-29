@@ -858,9 +858,10 @@ class NotificationsHu47Tests(unittest.TestCase):
         self.assertIn(EVENT_DESEMBOLSO_RECHAZADO, tech_types)
 
         # 5. Restricción automática por vencimiento documental
-        docs[3].fecha_vencimiento = datetime.now(timezone.utc).date() - timedelta(days=1)
+        review_date = datetime.now(timezone.utc).date()
+        docs[3].fecha_vencimiento = review_date - timedelta(days=1)
         self.db.commit()
-        run_scheduled_expiration_review(self.db)
+        run_scheduled_expiration_review(self.db, today=review_date)
         self.db.commit()
         exp_alerts = [
             n

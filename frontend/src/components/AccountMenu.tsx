@@ -4,7 +4,7 @@ import { ChevronDown, LayoutDashboard, UserRound } from 'lucide-react'
 import { auth } from '../lib/firebase'
 import LogoutButton from './LogoutButton'
 
-export default function AccountMenu({ name, email, accountHref = '/perfil', accountLabel = 'Mi perfil' }: {
+export default function AccountMenu({ name, email, accountHref = '/perfil', accountLabel = accountHref === '/perfil' ? 'Mi perfil' : 'Mi cuenta' }: {
   name?: string; email?: string | null; accountHref?: string; accountLabel?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -54,7 +54,9 @@ export default function AccountMenu({ name, email, accountHref = '/perfil', acco
     }}>
       <div className="account-menu-identity"><strong>{name || 'Tu cuenta'}</strong>{address && <span>{address}</span>}</div>
       {accountHref === '/perfil' && <Link className="account-menu-item" role="menuitem" to="/mi-cuenta" onClick={() => setOpen(false)}><LayoutDashboard size={16} />Mi cuenta</Link>}
-      <Link className="account-menu-item" role="menuitem" to={accountHref} onClick={() => setOpen(false)}><UserRound size={16} />{accountLabel}</Link>
+      <Link className="account-menu-item" role="menuitem" to={accountHref} onClick={() => setOpen(false)}>
+        {accountHref === '/perfil' ? <UserRound size={16} /> : <LayoutDashboard size={16} />}{accountLabel}
+      </Link>
       {accountHref !== '/perfil' && <Link className="account-menu-item" role="menuitem" to="/perfil" onClick={() => setOpen(false)}><UserRound size={16} />Mi perfil</Link>}
       <div className="account-menu-divider" />
       <LogoutButton variant="menu" />

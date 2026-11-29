@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { User } from 'firebase/auth'
 import { api, errorMessage } from '../lib/api'
 import { Button } from './ui'
+import ModalShell from './ModalShell'
 
 const path = '/admin/catalog'
 const fields = [
@@ -34,7 +35,7 @@ type Change = {
 }
 
 const auditLabels: Record<string, string> = {
-  nombre: 'Nombre', activa: 'Disponible', estado: 'Estado', promedio: 'Promedio sugerido (L)',
+  nombre: 'Nombre', activa: 'Disponible', eliminada: 'Eliminada', estado: 'Estado', promedio: 'Promedio sugerido (L)',
   limite_sin_liquidar: 'Límite sin liquidar', valores_demo: 'Valores de prueba',
   ...Object.fromEntries(fields.map(({ key, label }) => [key, label])),
 }
@@ -48,7 +49,9 @@ function AuditValues({ values }: { values: Record<string, unknown> | null }) {
 
 function changeLabel(change: Change, categories: Category[]) {
   const [kind, id, unit] = change.recurso.split(':')
-  if (kind === 'categoria') return `Categoría · ${change.nuevo.nombre}`
+  if (kind === 'categoria') return change.nuevo.eliminada
+    ? `Categoría eliminada · ${change.anterior?.nombre}`
+    : `Categoría · ${change.nuevo.nombre}`
   if (kind === 'sugerencia') return `Sugerencia · ${change.nuevo.nombre}`
   if (kind === 'tarifa') return `Tarifa · ${categories.find(item => item.id === id)?.nombre ?? id} · ${unit.toLowerCase().replaceAll('_', ' ')}`
   return 'Configuración operativa'
@@ -61,6 +64,7 @@ export default function AdminCatalog({ user }: { user: User }) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [categoryId, setCategoryId] = useState('')
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null)
   const [tariffId, setTariffId] = useState('')
   const [unit, setUnit] = useState('')
   const category = catalog?.categorias.find(item => item.id === categoryId)
@@ -76,17 +80,19 @@ export default function AdminCatalog({ user }: { user: User }) {
     return () => { active = false }
   }, [user])
 
-  async function save(endpoint: string, method: 'POST' | 'PUT', body?: object) {
+  async function save(endpoint: string, method: 'POST' | 'PUT' | 'DELETE', body?: object) {
     if (busy) return
     setError('')
     setNotice('')
     setBusy(true)
     try {
       await api(`${path}${endpoint}`, user, body, method)
-      setNotice('Cambios guardados.')
       const [snapshot, changes] = await Promise.all([api<Catalog>(path, user), api<Change[]>(`${path}/history`, user)])
       setCatalog(snapshot)
       setHistory(changes)
+      setCategoryId(id => snapshot.categorias.some(item => item.id === id) ? id : '')
+      setTariffId(id => snapshot.categorias.some(item => item.id === id) ? id : '')
+      setNotice(method === 'DELETE' ? 'Categoría eliminada.' : 'Cambios guardados.')
     } catch (err) { setError(errorMessage(err)) }
     finally { setBusy(false) }
   }
@@ -121,7 +127,11 @@ export default function AdminCatalog({ user }: { user: User }) {
               <input name="nombre" required maxLength={80} defaultValue={category?.nombre} />
             </label>
             <label><input type="checkbox" name="activa" defaultChecked={category?.activa ?? true} /> Disponible para nuevas contrataciones</label>
-            <Button type="submit" disabled={busy}>{category ? 'Guardar categoría' : 'Crear categoría'}</Button>
+            <div className="admin-toolbar">
+              <Button type="submit" disabled={busy} style={{ width: 'auto' }}>{category ? 'Guardar categoría' : 'Crear categoría'}</Button>
+              {category && <Button type="button" className="button-outline" disabled={busy} style={{ width: 'auto' }}
+                onClick={() => setCategoryToDelete(category)}>Eliminar categoría</Button>}
+            </div>
           </form>
         </section>
         <section className="client-request-box">
@@ -200,6 +210,18 @@ export default function AdminCatalog({ user }: { user: User }) {
           </details>)}
         </section>
       </>}
+      <ModalShell isOpen={Boolean(categoryToDelete)} onClose={() => setCategoryToDelete(null)} title="Eliminar categoría">
+        {categoryToDelete && <>
+          <p>¿Quieres eliminar <strong>{categoryToDelete.nombre}</strong> y sus tarifas sugeridas? Esta acción es permanente.</p>
+          <div className="responsive-actions">
+            <Button type="button" className="button-outline" onClick={() => setCategoryToDelete(null)}>Cancelar</Button>
+            <Button type="button" disabled={busy} onClick={() => {
+              setCategoryToDelete(null)
+              void save(`/categories/${categoryToDelete.id}`, 'DELETE')
+            }}>Eliminar categoría</Button>
+          </div>
+        </>}
+      </ModalShell>
     </section>
   )
 }

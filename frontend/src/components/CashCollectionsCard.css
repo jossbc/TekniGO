@@ -1,0 +1,111 @@
+.wallet-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.wallet-card .wallet-card-heading h2 {
+  margin: 0;
+}
+
+.wallet-card-heading .button {
+  width: auto;
+}
+
+.wallet-balances,
+.cash-collection-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.wallet-balances > div,
+.wallet-balance-status {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.wallet-balances > div:first-child {
+  background: #eff5ff;
+  color: var(--blue);
+}
+
+.wallet-preview dt,
+.wallet-card dt {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.wallet-preview dd,
+.wallet-card dd {
+  margin: 4px 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-balance-status {
+  margin-bottom: 22px;
+  font-size: .875rem;
+}
+
+.wallet-balance-status p {
+  margin: 4px 0 0;
+}
+
+.wallet-movements,
+.cash-collection-list {
+  display: grid;
+  gap: 16px;
+}
+
+.wallet-movements {
+  list-style: none;
+  padding: 0;
+  font-size: .875rem;
+}
+
+.wallet-movements li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cash-collection {
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.cash-collection h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.cash-collection-amounts > div {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.cash-collection-amounts > .cash-collection-commission {
+  background: #fff4e9;
+  border-color: #f4dcc9;
+}
+
+.cash-collection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cash-collection .cash-collection-register,
+.cash-collection-actions > .button {
+  width: fit-content;
+}

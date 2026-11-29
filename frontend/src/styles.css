@@ -335,6 +335,12 @@ img, video, canvas { max-width: 100%; }
 .admin-section-nav .button { width: auto; }
 .admin-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .admin-pagination { padding-top: 8px; margin-bottom: 0; }
+.admin-review-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; }
+.admin-review-heading h2 { margin-top: 0; }
+.admin-review-heading > .button { width: auto; flex-shrink: 0; }
+.incident-inbox-table { min-width: 720px; }
+.incident-inbox-table th:first-child, .incident-inbox-table td:first-child { width: 126px; }
+.incident-inbox-state { font-weight: 650; white-space: nowrap; }
 .admin-document-form { display: grid; gap: 18px; margin-top: 24px; }
 .admin-document-form > .field { margin-bottom: 0; }
 .admin-document-form > .button { justify-self: start; }
@@ -983,26 +989,6 @@ img, video, canvas { max-width: 100%; }
 .notification-tray-title strong {
   font-size: 13.5px;
   color: var(--ink);
-}
-.notification-live-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #e2e8f0;
-  color: #475569;
-}
-.notification-live-status--connected {
-  background: #dcfce7;
-  color: #166534;
-}
-.notification-live-status--reconnecting,
-.notification-live-status--connecting {
-  background: #fef3c7;
-  color: #92400e;
 }
 .notification-mark-all {
   display: inline-flex;

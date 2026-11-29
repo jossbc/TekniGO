@@ -19,6 +19,7 @@ import { Button, Field } from "./components/ui";
 import SpecialtySelector from "./components/SpecialtySelector";
 import ServiceManager from "./components/ServiceManager";
 import CoverageZoneSelector from "./CoverageZoneSelector";
+import { AvailabilityToggle } from "./components/AvailabilityToggle";
 import { normalizeEmail, normalizeHonduranPhone, PHONE_HINT } from "./lib/validation";
 
 type ProfileChanges = { telefono?: string; correo?: string };
@@ -593,6 +594,7 @@ export default function ProfilePage({ user, onName }: { user: User; onName?: (na
                 </div>
                 <CoverageZoneSelector user={user} />
               </section>
+              <AvailabilityToggle user={user} />
             </>
           )}
         </div>

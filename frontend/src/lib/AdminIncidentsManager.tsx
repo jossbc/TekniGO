@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { Button } from "../components/./ui";
+import { Button } from "../components/ui";
+import { RecordPagination, useRecordPage } from "../components/RecordPagination";
 import { errorMessage } from "../lib/api";
 import {
   appendTicketActuationApi,
@@ -12,6 +13,7 @@ import {
   listAdminIncidentInboxApi,
   resolveIncidentTicketApi,
   type IncidentTicket,
+  type EstadoTicket,
   type PrioridadTicket,
 } from "../lib/incidents";
 
@@ -20,6 +22,17 @@ const PRIORITY_BADGES: Record<PrioridadTicket, { label: string; bg: string; colo
   MEDIA: { label: "Prioridad media", bg: "#fffbeb", color: "#92400e" },
   NORMAL: { label: "Prioridad normal", bg: "#f1f5f9", color: "#475569" },
 };
+const STATUS_LABELS: Record<EstadoTicket, string> = {
+  ABIERTO: "Abierto", EN_REVISION: "En revisión", RESUELTO: "Resuelto", CERRADO: "Cerrado",
+};
+const hondurasDate = new Intl.DateTimeFormat("es-HN", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "America/Tegucigalpa",
+});
+
+function formatIncidentDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : hondurasDate.format(date);
+}
 
 export default function AdminIncidentsManager({ user }: { user: User }) {
   const [tickets, setTickets] = useState<IncidentTicket[]>([]);
@@ -28,6 +41,8 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
   const [notice, setNotice] = useState("");
   const [filterEstado, setFilterEstado] = useState<string>("TODOS");
   const [filterPrioridad, setFilterPrioridad] = useState<string>("TODAS");
+  const history = useRecordPage(tickets, `${filterEstado}:${filterPrioridad}`);
+  const loadVersion = useRef(0);
 
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<IncidentTicket | null>(null);
@@ -51,6 +66,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
   const [resolutionError, setResolutionError] = useState("");
 
   async function loadInbox() {
+    const version = ++loadVersion.current;
     setLoading(true);
     setError("");
     try {
@@ -58,17 +74,18 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
         estado: filterEstado === "TODOS" ? undefined : filterEstado,
         prioridad: filterPrioridad === "TODAS" ? undefined : filterPrioridad,
       });
-      setTickets(data);
+      if (version === loadVersion.current) setTickets(data);
     } catch (err) {
-      setError(errorMessage(err));
+      if (version === loadVersion.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadInbox();
-  }, [filterEstado, filterPrioridad]);
+    void loadInbox();
+    return () => { loadVersion.current += 1; };
+  }, [user, filterEstado, filterPrioridad]);
 
   async function openTicketDetail(ticketId: string) {
     setSelectedTicketId(ticketId);
@@ -150,7 +167,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
 
   return (
     <section className="account-card" style={{ marginBlock: 24 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div className="admin-review-heading">
         <div>
           <h2>Bandeja de incidencias y moderación</h2>
           <p style={{ margin: 0, color: "#475569", fontSize: "14px" }}>
@@ -158,7 +175,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
           </p>
         </div>
         <Button className="button-outline" onClick={loadInbox} disabled={loading}>
-          <RefreshCw size={16} /> Actualizar
+          <RefreshCw size={16} /> {error ? "Reintentar" : "Actualizar"}
         </Button>
       </div>
 
@@ -193,7 +210,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
 
       {loading && <p>Cargando tickets de incidencia…</p>}
 
-      {!loading && tickets.length === 0 && (
+      {!loading && !error && tickets.length === 0 && (
         <p style={{ padding: "20px", textAlign: "center", color: "#64748b" }}>
           No hay reportes de incidencias para los filtros seleccionados.
         </p>
@@ -202,7 +219,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
       {/* Tabla priorizada de tickets (CA-01, CA-02) */}
       {!loading && tickets.length > 0 && (
         <div className="admin-table-wrap">
-          <table className="admin-dossier-table">
+          <table className="admin-dossier-table incident-inbox-table">
             <thead>
               <tr>
                 <th>Prioridad</th>
@@ -215,7 +232,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
               </tr>
             </thead>
             <tbody>
-              {tickets.map((t) => {
+              {history.rows.map((t) => {
                 const badge = PRIORITY_BADGES[t.prioridad] || PRIORITY_BADGES.NORMAL;
                 return (
                   <tr key={t.ticket_id} className={selectedTicketId === t.ticket_id ? "admin-dossier-selected" : ""}>
@@ -250,9 +267,9 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
                       {t.reportante_nombre} ({t.rol_reportante})
                     </td>
                     <td><code>{t.solicitud_id.slice(0, 8)}…</code></td>
-                    <td>{t.creado_en_tegucigalpa}</td>
+                    <td>{formatIncidentDate(t.creado_en_tegucigalpa)}</td>
                     <td>
-                      <span style={{ fontWeight: 600 }}>{t.estado}</span>
+                      <span className="incident-inbox-state">{STATUS_LABELS[t.estado]}</span>
                     </td>
                     <td>
                       <Button onClick={() => openTicketDetail(t.ticket_id)}>
@@ -266,6 +283,7 @@ export default function AdminIncidentsManager({ user }: { user: User }) {
           </table>
         </div>
       )}
+      {!loading && <RecordPagination {...history.pagination} />}
 
       {/* Modal del Expediente de Moderación Sensible (CA-02, CA-04, CA-05, CA-06, CA-07) */}
       {selectedTicketId && (

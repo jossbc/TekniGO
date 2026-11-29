@@ -10,11 +10,11 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.admin_catalog import (
-    CategoryInput, SettingsInput, SuggestionDecision, TariffInput, create_category, get_catalog, get_history,
+    CategoryInput, SettingsInput, SuggestionDecision, TariffInput, create_category, delete_category, get_catalog, get_history,
     review_suggestion, save_settings, save_tariff, seed_demo_settings, update_category,
 )
 from app.database import Base
-from app.models import OperationalSettings, TechnicianProfile, User, UserRole
+from app.models import OperationalSettings, TechnicianProfile, TechnicianSpecialty, User, UserRole
 from app.open_requests import calculate_suggested_range
 from app.specialties import SuggestionIn, list_specialties, my_suggestions, require_active_specialty, suggest_specialty
 
@@ -93,6 +93,36 @@ class AdminCatalogTests(unittest.TestCase):
         self.assertIn("15%", result["regla_calculo"])
         with self.assertRaises(ValidationError):
             TariffInput(promedio=0)
+
+    def test_only_admin_can_delete_unused_category_and_audit_is_preserved(self):
+        category = create_category(CategoryInput(nombre="Carpintería"), self.admin, self.db)
+        category_id = UUID(category["id"])
+        save_tariff(category_id, "POR_HORA", TariffInput(promedio=200), self.admin, self.db)
+        with self.assertRaises(HTTPException) as denied:
+            delete_category(category_id, {"uid": "CLIENTE"}, self.db)
+        self.assertEqual(denied.exception.status_code, 403)
+
+        delete_category(category_id, self.admin, self.db)
+        catalog = get_catalog(self.admin, self.db)
+        self.assertEqual(catalog["categorias"], [])
+        self.assertEqual(catalog["tarifas"], [])
+        change = get_history(self.admin, self.db)[0]
+        self.assertEqual(change["anterior"], category)
+        self.assertEqual(change["nuevo"], {"eliminada": True})
+
+    def test_category_assigned_to_technician_cannot_be_deleted(self):
+        category = create_category(CategoryInput(nombre="Carpintería"), self.admin, self.db)
+        category_id = UUID(category["id"])
+        technician = self.db.scalar(select(User).where(User.firebase_uid == "CLIENTE"))
+        self.db.add(TechnicianProfile(usuario_id=technician.id))
+        self.db.flush()
+        self.db.add(TechnicianSpecialty(usuario_id=technician.id, especialidad_id=category_id))
+        self.db.commit()
+
+        with self.assertRaises(HTTPException) as in_use:
+            delete_category(category_id, self.admin, self.db)
+        self.assertEqual(in_use.exception.status_code, 409)
+        self.assertEqual(get_catalog(self.admin, self.db)["categorias"], [category])
 
     def test_demo_seed_is_opt_in_and_updates_preserve_audit(self):
         with patch.dict(os.environ, {"TEKNIGO_DEMO": "false"}):
