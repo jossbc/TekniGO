@@ -36,15 +36,15 @@ export default function ClientRequestsPage({ user, jobsOnly = false }: { user: U
         <div className="catalog-heading client-requests-page-heading">
           <div>
             <span className="catalog-eyebrow">MIS CONTRATACIONES</span>
-            <h1>{jobsOnly ? "Mis trabajos" : "Seguimiento de mis solicitudes"}</h1>
+            <h1>{jobsOnly ? "Servicios contratados" : "Solicitudes enviadas"}</h1>
             <p>
               {jobsOnly
-                ? "Consulta los trabajos aceptados, en proceso y completados."
-                : "Consulta las solicitudes pendientes, publicadas, con ofertas, canceladas o rechazadas."}
+                ? "Da seguimiento a los servicios aceptados, en proceso y completados con tu técnico."
+                : "Revisa las solicitudes pendientes, publicadas, con ofertas, canceladas o rechazadas."}
             </p>
           </div>
           <Link className="button button-outline" style={{ width: "auto" }} to={jobsOnly ? "/mis-solicitudes" : "/mis-trabajos"}>
-            {jobsOnly ? "Ver mis solicitudes" : "Ver mis trabajos"}
+            {jobsOnly ? "Ver solicitudes enviadas" : "Ver servicios contratados"}
           </Link>
           {!jobsOnly && (
             <Link className="button" style={{ width: "auto" }} to="/solicitudes/nueva">

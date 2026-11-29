@@ -34,7 +34,7 @@ export default function TechnicianOpportunitiesPage({ user }: { user: User }) {
 
         <div className="catalog-heading client-requests-page-heading">
           <div>
-            <span className="catalog-eyebrow">LICITACIONES Y OPORTUNIDADES</span>
+            <span className="catalog-eyebrow">OFERTAS Y OPORTUNIDADES</span>
             <h1>Ofertas disponibles en tu zona</h1>
             <p>
               Consulta solicitudes abiertas compatibles con tus especialidades y zonas de cobertura,

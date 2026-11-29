@@ -236,6 +236,13 @@ def list_technician_direct_requests(claims: dict, db: Session, *, dashboard: boo
             request_state = func.upper(func.trim(func.coalesce(func.nullif(model.estado, ""), "PENDIENTE")))
             query = query.where(request_state.in_(("PENDIENTE", "ACEPTADA", "ASIGNADA", "EN_PROCESO", "EN PROCESO")))
         rows.extend(db.scalars(query.order_by(model.creada_en.desc(), model.id.desc())).all())
+    rows.sort(
+        key=lambda r: (
+            ensure_utc_datetime(getattr(r, "creada_en", None)) or datetime.min.replace(tzinfo=timezone.utc),
+            str(getattr(r, "id", "")),
+        ),
+        reverse=True,
+    )
     clients_by_uid, services_by_id, specialties_by_id = _resolve_related_maps(db, rows)
     from app.reviews import get_review_flags_map
 

@@ -57,7 +57,7 @@ export default function CancellationNotice({ user, solicitudId, rol, onChanged }
         <p>Justificación: <strong>{record.justificacion.estado.toLowerCase()}</strong>
           {record.justificacion.observaciones_admin ? ` · ${record.justificacion.observaciones_admin}` : ""}</p>
       )}
-      {record.solicitud_reabierta_id && <p>Ya fue reabierta como nueva licitación.</p>}
+      {record.solicitud_reabierta_id && <p>Ya fue publicada nuevamente.</p>}
       {record.reembolso && (
         <div style={{ margin: "10px 0", padding: 10, background: "#f8fafc", borderRadius: 6, fontSize: 13 }}>
           <strong>Devolución digital del 100 % (sin comisión):</strong> L. {record.reembolso.monto_reembolso} ·{" "}
@@ -93,7 +93,7 @@ export default function CancellationNotice({ user, solicitudId, rol, onChanged }
       {notice && <p role="status">{notice}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {canJustify && <Button type="button" className="button-outline" onClick={() => setShowJustify(true)}>Enviar justificación</Button>}
-        {canReopen && <Button type="button" onClick={() => setShowReopen(true)}>Reabrir como nueva licitación</Button>}
+        {canReopen && <Button type="button" onClick={() => setShowReopen(true)}>Publicar de nuevo</Button>}
       </div>
       <JustificationModal isOpen={showJustify} onClose={() => setShowJustify(false)} onDone={done} user={user} solicitudId={solicitudId} />
       <ReopenRequestModal isOpen={showReopen} onClose={() => setShowReopen(false)} onDone={done} user={user} solicitudId={solicitudId} />

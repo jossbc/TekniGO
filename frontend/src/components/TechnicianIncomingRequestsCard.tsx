@@ -78,20 +78,24 @@ export default function TechnicianIncomingRequestsCard({ user, requests, loading
 
   return (
     <section className="account-card" aria-labelledby="incoming-requests-heading">
-      <span className="step-icon">
-        <Inbox size={22} />
-      </span>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-        <h2 id="incoming-requests-heading" style={{ margin: 0 }}>
-          Solicitudes entrantes
-        </h2>
+      <div className="card-header-row">
+        <div className="card-title-group">
+          <span className="step-icon">
+            <Inbox size={18} />
+          </span>
+          <div>
+            <h2 id="incoming-requests-heading">
+              Solicitudes entrantes
+            </h2>
+            <p className="card-subtitle">Peticiones directas pendientes de respuesta</p>
+          </div>
+        </div>
         {pendingRequests.length > 0 && (
           <span
             className="status-pill"
             style={{ background: "#fff7ed", color: "#9a3412", fontWeight: 700 }}
           >
-            <Clock3 size={15} />
+            <Clock3 size={14} />
             {pendingRequests.length} pendiente{pendingRequests.length !== 1 ? "s" : ""}
           </span>
         )}
@@ -266,7 +270,7 @@ export default function TechnicianIncomingRequestsCard({ user, requests, loading
         </div>
       )}
 
-      <div style={{ marginTop: "12px" }}>
+      <div className="card-footer-link">
         <Link to="/tecnico/solicitudes">
           Ver todas las solicitudes <ArrowUpRight size={15} />
         </Link>

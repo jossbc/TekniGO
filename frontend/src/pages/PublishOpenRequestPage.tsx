@@ -31,7 +31,7 @@ export default function PublishOpenRequestPage({ user }: { user: User }) {
         </Link>
 
         <div className="catalog-heading">
-          <span className="catalog-eyebrow">LICITACIÓN ABIERTA</span>
+          <span className="catalog-eyebrow">SOLICITUD ABIERTA</span>
           <h1>Publicar solicitud abierta</h1>
           <p>
             Publica una oferta de trabajo para recibir propuestas de técnicos verificados en tu zona. Tu

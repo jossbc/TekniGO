@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { User } from 'firebase/auth'
-import { Wallet } from 'lucide-react'
+import { RefreshCw, Wallet } from 'lucide-react'
 import { api, errorMessage } from '../lib/api'
 import {
   bankAccountTypes, myPayoutsPath, payoutStatuses, requestMyPayout, saveMyBankAccount,
@@ -15,6 +15,7 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
 
   // Cuenta bancaria privada (CA-01, CA-07)
   const [editingAccount, setEditingAccount] = useState(false)
@@ -26,11 +27,13 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
   // Solicitud de desembolso (CA-01, CA-02, CA-03)
   const [importe, setImporte] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (manual = false) => {
+    if (manual) setRefreshing(true)
     try {
       setData(await api<PayoutSummary>(myPayoutsPath, user))
       setError('')
     } catch (err) { setError(errorMessage(err)) }
+    finally { if (manual) setRefreshing(false) }
   }, [user])
 
   useEffect(() => { void load() }, [load])
@@ -85,29 +88,53 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
   }
 
   return (
-    <section className="account-card" aria-labelledby="payout-title">
-      <span className="step-icon"><Wallet size={22} /></span>
-      <h2 id="payout-title">Retirar ganancias</h2>
-      <p>
-        Saldo libre: <strong>{formatLempiras(data.saldo_libre)}</strong>
-        {' · '}Reservado: {formatLempiras(data.saldo_reservado)}
-        {' · '}Saldo contable: {formatLempiras(data.saldo_contable)}
-      </p>
-      <p>
-        Mínimo de retiro: <strong>{formatLempiras(data.minimo_retiro)}</strong>
-        {' · '}Deuda vigente: <strong>{formatLempiras(data.deuda_vigente)}</strong>
-      </p>
+    <section className="account-card finance-card" aria-labelledby="payout-title">
+      <div className="card-header-row">
+        <div className="card-title-group">
+          <span className="step-icon"><Wallet size={18} /></span>
+          <div>
+            <h2 id="payout-title">Retirar ganancias</h2>
+            <p className="card-subtitle">Mínimo de retiro {formatLempiras(data.minimo_retiro)}</p>
+          </div>
+        </div>
+        <Button
+          type="button"
+          className="button-outline button-sm"
+          disabled={busy || refreshing}
+          onClick={() => void load(true)}
+        >
+          <RefreshCw size={14} />
+          {refreshing ? 'Actualizando…' : 'Actualizar'}
+        </Button>
+      </div>
+
+      <div className="finance-metrics-compact">
+        <div className="finance-metric">
+          <span>Saldo libre</span>
+          <strong className="metric-primary">{formatLempiras(data.saldo_libre)}</strong>
+        </div>
+        <div className="finance-metric">
+          <span>Reservado</span>
+          <strong>{formatLempiras(data.saldo_reservado)}</strong>
+        </div>
+        <div className="finance-metric">
+          <span>Saldo contable</span>
+          <strong>{formatLempiras(data.saldo_contable)}</strong>
+        </div>
+      </div>
 
       {data.cuenta_bancaria && !editingAccount && (
-        <div style={{ marginBlock: 12 }}>
-          <p>
-            Cuenta registrada: <strong>{data.cuenta_bancaria.banco}</strong> ({bankAccountTypes[data.cuenta_bancaria.tipo_cuenta]})
-            {' · '}{data.cuenta_bancaria.cuenta_enmascarada}
-            {' · '}Titular: {data.cuenta_bancaria.titular_nombre}
-          </p>
+        <div className="bank-summary-box">
+          <div className="bank-summary-info">
+            <span className="bank-summary-label">Cuenta bancaria registrada</span>
+            <strong>{data.cuenta_bancaria.banco} · {bankAccountTypes[data.cuenta_bancaria.tipo_cuenta]}</strong>
+            <span className="bank-summary-meta">
+              {data.cuenta_bancaria.cuenta_enmascarada} · Titular: {data.cuenta_bancaria.titular_nombre}
+            </span>
+          </div>
           <Button
             type="button"
-            className="button-outline"
+            className="button-outline button-sm"
             onClick={() => {
               setBanco(data.cuenta_bancaria?.banco ?? '')
               setTipoCuenta(data.cuenta_bancaria?.tipo_cuenta ?? 'AHORRO')
@@ -116,24 +143,26 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
               setEditingAccount(true)
             }}
           >
-            Actualizar cuenta bancaria
+            Actualizar cuenta
           </Button>
         </div>
       )}
 
       {showAccountForm && (
-        <form onSubmit={submitAccount} noValidate style={{ marginBlock: 12 }}>
-          <Field label="Banco" value={banco} onChange={e => setBanco(e.target.value)} maxLength={80} />
-          <div className="field">
-            <label htmlFor="payout-account-type">Tipo de cuenta</label>
-            <select
-              id="payout-account-type"
-              value={tipoCuenta}
-              onChange={e => setTipoCuenta(e.target.value as BankAccountType)}
-            >
-              <option value="AHORRO">Ahorro</option>
-              <option value="CHEQUES">Cheques</option>
-            </select>
+        <form className="finance-form" onSubmit={submitAccount} noValidate>
+          <div className="field-row">
+            <Field label="Banco" value={banco} onChange={e => setBanco(e.target.value)} maxLength={80} />
+            <div className="field">
+              <label htmlFor="payout-account-type">Tipo de cuenta</label>
+              <select
+                id="payout-account-type"
+                value={tipoCuenta}
+                onChange={e => setTipoCuenta(e.target.value as BankAccountType)}
+              >
+                <option value="AHORRO">Ahorro</option>
+                <option value="CHEQUES">Cheques</option>
+              </select>
+            </div>
           </div>
           <Field label="Nombre completo del titular" value={titular} onChange={e => setTitular(e.target.value)} maxLength={150} />
           <Field
@@ -144,7 +173,7 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
             onChange={e => setNumeroCuenta(e.target.value)}
             hint="Dato privado: se guarda cifrado y solo se muestra enmascarado fuera del trámite de transferencia."
           />
-          <div className="dossier-filters">
+          <div className="form-inline-actions">
             <Button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar cuenta bancaria'}</Button>
             {data.cuenta_bancaria && (
               <Button type="button" className="button-outline" onClick={() => setEditingAccount(false)}>
@@ -162,7 +191,7 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
       )}
 
       {data.cuenta_bancaria && !hasDebt && (
-        <form onSubmit={submitPayout} noValidate style={{ marginBlock: 12 }}>
+        <form className="finance-form" onSubmit={submitPayout} noValidate>
           <Field
             label="Importe a retirar (L)"
             inputMode="decimal"
@@ -176,19 +205,30 @@ export default function TechnicianPayoutCard({ user }: { user: User }) {
         </form>
       )}
 
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p className="success-alert" role="status">{notice}</p>}
       {error && <p className="alert" role="alert">{error}</p>}
 
       {data.ordenes.length > 0 && (
-        <ul aria-label="Mis solicitudes de desembolso">
-          {data.ordenes.map(order => (
-            <li key={order.id}>
-              <strong>{formatLempiras(order.importe)}</strong> · {order.banco} ({order.cuenta_enmascarada}) · {payoutStatuses[order.estado]}
-              {order.referencia_transferencia && <> · Ref. {order.referencia_transferencia}</>}
-              {order.motivo_rechazo && <><br /><small>Motivo de rechazo: {order.motivo_rechazo}</small></>}
-            </li>
-          ))}
-        </ul>
+        <div className="ledger-block">
+          <h3 className="ledger-heading">Solicitudes de desembolso</h3>
+          <ul className="ledger-list" aria-label="Mis solicitudes de desembolso">
+            {data.ordenes.map(order => (
+              <li key={order.id} className="ledger-row">
+                <div className="ledger-row-main">
+                  <strong>{formatLempiras(order.importe)}</strong>
+                  <span className="ledger-meta">
+                    {order.banco} ({order.cuenta_enmascarada})
+                    {order.referencia_transferencia && <> · Ref. {order.referencia_transferencia}</>}
+                  </span>
+                  {order.motivo_rechazo && <small className="ledger-note">Motivo de rechazo: {order.motivo_rechazo}</small>}
+                </div>
+                <span className={`ledger-tag ledger-tag--${order.estado.toLowerCase()}`}>
+                  {payoutStatuses[order.estado]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   )
