@@ -349,7 +349,16 @@ class ChatEndpointsAndLiveChannelTests(unittest.TestCase):
                     {"type": "send", "contenido": "Confirmo dirección", "client_message_id": "cid-live-1"},
                 ],
             )
-            with patch("app.chat.verify_websocket_token", return_value={"uid": self.owner_client.firebase_uid}):
+            receive = client_ws.receive_json
+
+            async def receive_without_transaction():
+                self.assertFalse(self.db.in_transaction())
+                return await receive()
+
+            with (
+                patch.object(client_ws, "receive_json", side_effect=receive_without_transaction),
+                patch("app.chat.verify_websocket_token", return_value={"uid": self.owner_client.firebase_uid}),
+            ):
                 await chat_websocket_endpoint(
                     client_ws, "DIRECTA", self.direct_req.id, token=None, after=None, db=self.db
                 )
