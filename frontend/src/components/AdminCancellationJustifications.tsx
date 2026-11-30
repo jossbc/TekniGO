@@ -12,6 +12,18 @@ import {
   type AdminCancellationJustification,
 } from "../lib/cancellations";
 
+const hondurasDate = new Intl.DateTimeFormat("es-HN", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/Tegucigalpa",
+});
+
+function formatJustificationDate(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : hondurasDate.format(date);
+}
+
 export default function AdminCancellationJustifications({ user }: { user: User }) {
   const [items, setItems] = useState<AdminCancellationJustification[]>([]);
   const [estado, setEstado] = useState("TODOS");
@@ -169,12 +181,12 @@ export default function AdminCancellationJustifications({ user }: { user: User }
                     <div>{(item.causa_cancelacion || "—").replace(/_/g, " ")}</div>
                     {item.alerta_administrativa?.alerta_administrativa_activa && (
                       <span style={{ display: "inline-block", marginTop: 4, fontSize: 11, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "#fef2f2", color: "#b91c1c" }}>
-                        Alerta CA-10: {item.alerta_administrativa.faltas_no_justificadas_acumuladas} faltas (evaluar en HU-52)
+                        Alerta de reincidencia: {item.alerta_administrativa.faltas_no_justificadas_acumuladas} faltas acumuladas (evaluar en Cuentas y suspensiones)
                       </span>
                     )}
                   </td>
-                  <td>{item.enviada_en || "—"}</td>
-                  <td><strong>{item.estado}</strong></td>
+                  <td>{formatJustificationDate(item.enviada_en)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}><strong>{item.estado}</strong></td>
                   <td>
                     <Button type="button" onClick={() => { setSelected(item); setObservaciones(item.observaciones_admin || ""); setModalError(""); setPreview(null); }}>
                       Revisar
@@ -266,7 +278,7 @@ export default function AdminCancellationJustifications({ user }: { user: User }
             ) : (
               <div style={{ background: "#f1f5f9", padding: 10, borderRadius: 6 }}>
                 <strong>Resolución registrada ({selected.estado}):</strong> {selected.observaciones_admin}
-                {selected.resuelta_en && <div style={{ fontSize: 12, color: "#64748b" }}>Resuelta: {selected.resuelta_en}</div>}
+                {selected.resuelta_en && <div style={{ fontSize: 12, color: "#64748b" }}>Resuelta: {formatJustificationDate(selected.resuelta_en)}</div>}
               </div>
             )}
           </div>
