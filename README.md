@@ -19,12 +19,15 @@ Una misma cuenta puede usarse como **cliente y técnico**, sin volver a registra
 | --- | --- |
 | `frontend/` | Pantallas, formularios y diseño. Usa React y TypeScript. |
 | `backend/` | Cuentas, roles, servicios y validaciones. Usa Python y FastAPI. |
-| `docs/` | Guía de diseño y documentación de sprints. |
+| `docs/` | Manuales técnico y de usuario, guía de diseño y documentación de sprints. |
 
 Firebase gestiona el acceso y Supabase aloja la base de datos y el almacenamiento privado de documentos. El frontend y el backend se despliegan en Azure Container Apps.
 
 ## Documentación
 
+- [Manual técnico de TekniGO](docs/manuales/Manual%20T%C3%A9cnico%20TekniGO.pdf)
+- [Manual de usuario de TekniGO](docs/manuales/Manual%20de%20Usuario%20TekniGO.pdf)
+- [Documentación de sprints](docs/Sprints.pdf)
 - [Guía de diseño](docs/linea-grafica.md)
 
 ## Ejecutar el proyecto en tu equipo
